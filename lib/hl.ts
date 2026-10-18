@@ -14,9 +14,11 @@ const MOCK_MIDS: Record<string, string> = { BTC: "80000", ETH: "3900", SOL: "190
 async function info<T>(body: unknown): Promise<T> {
   if (MOCK) {
     const b = body as { type: string; req?: { coin: string; startTime: number } };
-    if (b.type === "allMids") return MOCK_MIDS as T;
+    // MOCK_SHIFT=0.99 moves every price 1% (to preview profit/loss states offline).
+    const k = Number(process.env.MOCK_SHIFT ?? 1);
+    if (b.type === "allMids") return Object.fromEntries(Object.entries(MOCK_MIDS).map(([c, v]) => [c, String(Number(v) * k)])) as T;
     if (b.type === "candleSnapshot") {
-      const px = Number(MOCK_MIDS[b.req!.coin] ?? 100);
+      const px = Number(MOCK_MIDS[b.req!.coin] ?? 100) * Number(process.env.MOCK_SHIFT ?? 1);
       // 60 fake 1-minute candles with a gentle random walk, so charts render offline.
       const out = []; let v = px * 0.995;
       for (let i = 0; i < 60; i++) { const o = v; v = v * (1 + (Math.sin(i / 5) * 0.0015)); out.push({ t: b.req!.startTime + i * 60_000, o: String(o), h: String(Math.max(o, v) * 1.0005), l: String(Math.min(o, v) * 0.9995), c: String(v) }); }
