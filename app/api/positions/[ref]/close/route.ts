@@ -23,7 +23,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ ref: st
 
   if (r.stored.closed) return NextResponse.json({ ok: true, already: true, outcome: r.stored.closed });
   // If a level already hit, that result stands.
-  const { outcome, price } = await computeOutcome(r.position);
+  const { outcome, price } = await computeOutcome(r.position, r.stored.scanned);
   if (outcome.status !== "open") {
     r.stored.closed = { status: outcome.status, exitPrice: outcome.exitPrice as number, exitTime: outcome.exitTime as number, pnlPct: pnlPct(r.position, outcome.exitPrice as number) };
   } else {

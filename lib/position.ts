@@ -75,22 +75,24 @@ export interface Candle {
  */
 export function resolveOutcome(p: Position, candles: Candle[]): Outcome {
   const liq = liqPrice(p);
+  const expiry = p.ts + EXPIRY_MS;
   // A stop beyond liquidation never fills: liquidation hits first.
   const stopActive = p.x != null && (p.s === 1 ? p.x > liq : p.x < liq);
+  const long = p.s === 1;
+  // Fills happen at the level, or at the candle's open when price had already gapped past it.
+  const worse = (level: number, open: number) => (long ? Math.min(level, open) : Math.max(level, open));
+  const better = (level: number, open: number) => (long ? Math.max(level, open) : Math.min(level, open));
 
   for (const c of candles) {
-    if (c.t < p.ts) continue;
-    if (p.s === 1) {
-      if (stopActive && c.l <= (p.x as number)) return { status: "sl", exitPrice: p.x as number, exitTime: c.t };
-      if (c.l <= liq) return { status: "liq", exitPrice: liq, exitTime: c.t };
-      if (p.t != null && c.h >= p.t) return { status: "tp", exitPrice: p.t, exitTime: c.t };
-    } else {
-      if (stopActive && c.h >= (p.x as number)) return { status: "sl", exitPrice: p.x as number, exitTime: c.t };
-      if (c.h >= liq) return { status: "liq", exitPrice: liq, exitTime: c.t };
-      if (p.t != null && c.l <= p.t) return { status: "tp", exitPrice: p.t, exitTime: c.t };
-    }
-    // Nothing hit by the expiry: settle at the first candle past it.
-    if (c.t >= p.ts + EXPIRY_MS) return { status: "closed", exitPrice: c.o, exitTime: p.ts + EXPIRY_MS };
+    if (c.t < p.ts) continue; // the candle the call opened in can't be ordered against the entry
+    // Nothing hit by the expiry: settle at the open of the first candle past it, before looking at its levels.
+    if (c.t >= expiry) return { status: "closed", exitPrice: c.o, exitTime: expiry };
+    const hitStop = stopActive && (long ? c.l <= (p.x as number) : c.h >= (p.x as number));
+    const hitLiq = long ? c.l <= liq : c.h >= liq;
+    const hitTp = p.t != null && (long ? c.h >= p.t : c.l <= p.t);
+    if (hitStop) return { status: "sl", exitPrice: worse(p.x as number, c.o), exitTime: c.t };
+    if (hitLiq) return { status: "liq", exitPrice: liq, exitTime: c.t };
+    if (hitTp) return { status: "tp", exitPrice: better(p.t as number, c.o), exitTime: c.t };
   }
   return { status: "open" };
 }

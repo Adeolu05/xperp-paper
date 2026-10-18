@@ -32,6 +32,8 @@ export interface Stored {
   // Filled in by the bot when it opens from a tweet / replies.
   tweetId?: string;
   replyId?: string;
+  // How far (candle open time, ms) settlement has scanned without a hit. Later checks resume here.
+  scanned?: number;
   // Filled in once the outcome is final.
   closed?: { status: Exclude<Status, "open">; exitPrice: number; exitTime: number; pnlPct: number; notified?: boolean; by?: "caller" | "bot" | "expiry" };
 }

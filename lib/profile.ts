@@ -1,7 +1,7 @@
 // Caller profile: every call by a handle, with outcomes settled and stats computed.
 import "server-only";
 import { getMany, listIds, updatePosition, type Stored } from "./store";
-import { computeOutcome } from "./outcome";
+import { computeOutcome, shouldPersistScan } from "./outcome";
 import { pnlPct } from "./position";
 
 export type { CallRow, ProfileStats } from "./stats";
@@ -21,11 +21,12 @@ export async function loadCalls(handle: string, limit = 200): Promise<CallRow[]>
   for (let i = 0; i < open.length; i += 6) {
     await Promise.all(open.slice(i, i + 6).map(async (s) => {
       try {
-        const { outcome, pnlPct: live, price } = await computeOutcome(s.position);
+        const { outcome, pnlPct: live, price, scanned } = await computeOutcome(s.position, s.scanned);
         if (outcome.status !== "open") {
           s.closed = { status: outcome.status, exitPrice: outcome.exitPrice as number, exitTime: outcome.exitTime as number, pnlPct: pnlPct(s.position, outcome.exitPrice as number) };
           await updatePosition(s).catch(() => {});
         } else {
+          if (shouldPersistScan(s.scanned, scanned, s.position.ts)) { s.scanned = scanned; await updatePosition(s).catch(() => {}); }
           (s as Stored & { _live?: number | null; _mark?: number | null })._live = live;
           (s as Stored & { _live?: number | null; _mark?: number | null })._mark = price;
         }

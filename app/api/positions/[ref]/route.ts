@@ -2,7 +2,7 @@
 // PATCH /api/positions/:id   -> bot attaches tweet ids / marks notified (needs BOT_SECRET)
 import { NextResponse } from "next/server";
 import { resolveRef } from "@/lib/resolve";
-import { computeOutcome } from "@/lib/outcome";
+import { computeOutcome, shouldPersistScan } from "@/lib/outcome";
 import { liqPrice } from "@/lib/position";
 import { getPosition, updatePosition } from "@/lib/store";
 
@@ -12,7 +12,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ ref: strin
   const { ref } = await params;
   const r = await resolveRef(ref);
   if (!r) return NextResponse.json({ error: "not found" }, { status: 404 });
-  let { outcome, price, pnlPct } = await computeOutcome(r.position);
+  let { outcome, price, pnlPct, scanned } = await computeOutcome(r.position, r.stored?.scanned);
 
   if (r.stored?.closed) {
     // Already settled (level hit, closed by the caller, or expired): that result stands.
@@ -21,6 +21,9 @@ export async function GET(_: Request, { params }: { params: Promise<{ ref: strin
   } else if (r.stored && outcome.status !== "open") {
     // Persist a final outcome once, so the feed and bot don't recompute forever.
     r.stored.closed = { status: outcome.status, exitPrice: outcome.exitPrice as number, exitTime: outcome.exitTime as number, pnlPct: pnlPct as number, by: outcome.status === "closed" ? "expiry" : undefined };
+    await updatePosition(r.stored).catch(() => {});
+  } else if (r.stored && shouldPersistScan(r.stored.scanned, scanned, r.position.ts)) {
+    r.stored.scanned = scanned;
     await updatePosition(r.stored).catch(() => {});
   }
 

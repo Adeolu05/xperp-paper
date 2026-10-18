@@ -52,7 +52,7 @@ export default async function PositionPage({ params }: Props) {
   // Settled state for the card and the share text (stored result wins; otherwise check the candles).
   let settled = r.stored?.closed ? { status: r.stored.closed.status, exitPrice: r.stored.closed.exitPrice, exitTime: r.stored.closed.exitTime, pnlPct: r.stored.closed.pnlPct } : null;
   if (!settled) {
-    try { const o = await computeOutcome(p); if (o.outcome.status !== "open") settled = { status: o.outcome.status, exitPrice: o.outcome.exitPrice as number, exitTime: o.outcome.exitTime as number, pnlPct: o.pnlPct as number }; } catch {}
+    try { const o = await computeOutcome(p, r.stored?.scanned); if (o.outcome.status !== "open") settled = { status: o.outcome.status, exitPrice: o.outcome.exitPrice as number, exitTime: o.outcome.exitTime as number, pnlPct: o.pnlPct as number }; } catch {}
   }
   const who = p.by ? `@${p.by}` : "A paper";
   const tweet = settled

@@ -76,7 +76,7 @@ export default async function Landing({ searchParams }: Props) {
         <div className="rules-copy">
           <span className="eyebrow">03 / The rules</span>
           <h2 id="rules">Graded the same way, every time</h2>
-          <p className="sub">Eleven lines. They apply to every call on the site, yours included, and they're printed here once so nobody has to take our word for it later.</p>
+          <p className="sub">Twelve lines. They apply to every call on the site, yours included, and they're printed here once so nobody has to take our word for it later.</p>
           <p className="fine">Paper only for now, so you can be wrong for free. The code is <a href="https://github.com/Adeolu05/xperp-paper" target="_blank" rel="noreferrer">open</a>.</p>
         </div>
         <div className="receipt">
@@ -91,6 +91,7 @@ export default async function Landing({ searchParams }: Props) {
             <div><dt>LIQUIDATION</dt><dd>1 ÷ leverage against you, less 0.5%. 20x ≈ -4.5%</dd></div>
             <div><dt>SETTLEMENT</dt><dd>1-min candles. Touch target: win. Touch stop: out</dd></div>
             <div><dt>SAME CANDLE</dt><dd>stop wins the tie</dd></div>
+            <div><dt>GAPS</dt><dd>price jumped past a level: fills at the open</dd></div>
             <div><dt>STOP PAST LIQ</dt><dd>never fills, the liquidation does</dd></div>
             <div><dt>CLOSE EARLY</dt><dd>reply "@{BOT} close" or tap Close</dd></div>
             <div><dt>EXPIRY</dt><dd>nothing hit in 7 days: settles at market</dd></div>
