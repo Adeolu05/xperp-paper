@@ -6,6 +6,7 @@ import { loadLeaders, MIN_CLOSED } from "@/lib/leaders";
 import { CAP } from "@/lib/stats";
 import { storeEnabled } from "@/lib/store";
 import { fmtPct } from "@/lib/position";
+import { SOURCE_NAME as SRC } from "@/lib/prices";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Leaders | xPerp", description: "Callers ranked on settled calls made through the bot.", openGraph: { title: "Leaders | xPerp", description: "Callers ranked on settled calls made through the bot.", images: ["/brand-og"] }, twitter: { card: "summary_large_image", title: "Leaders | xPerp", description: "Callers ranked on settled calls made through the bot.", images: ["/brand-og"] } };
@@ -63,7 +64,7 @@ export default async function Leaders() {
           </table></div>
         </section>
       )}
-      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Settled means the target, the stop or the liquidation price was touched by a Pyth 1-minute candle. Open calls don't count until then.</p>
+      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Settled means the target, the stop or the liquidation price was touched by a {SRC} 1-minute candle. Open calls don't count until then.</p>
     </main>
   );
 }

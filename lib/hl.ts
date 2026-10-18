@@ -39,7 +39,7 @@ async function info<T>(body: unknown): Promise<T> {
 export async function getMids(): Promise<Record<string, number>> {
   const raw = await info<Record<string, string>>({ type: "allMids" });
   const out: Record<string, number> = {};
-  for (const [k, v] of Object.entries(raw)) if (!k.startsWith("@")) out[k] = Number(v);
+  for (const [k, v] of Object.entries(raw)) if (!k.startsWith("@") && !k.startsWith("#") && !k.includes("/")) out[k] = Number(v);
   return out;
 }
 

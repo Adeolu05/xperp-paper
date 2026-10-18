@@ -68,7 +68,7 @@ class LiveFeed {
           const mids = JSON.parse(ev.data)?.data?.mids;
           if (!mids) return;
           const upd: Record<string, number> = {};
-          for (const k in mids) if (!k.startsWith("@")) upd[k] = Number(mids[k]);
+          for (const k in mids) if (!k.startsWith("@") && !k.startsWith("#")) upd[k] = Number(mids[k]);
           if (PRIMARY === "pyth" && this.feed === "pyth") return; // Pyth leads; HL is only backup
           if (this.feed !== "hl") { if (PRIMARY === "hl") this.stopPyth(); this.stopPoll(); this.setFeed("hl"); }
           this.tick(upd);

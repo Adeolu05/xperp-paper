@@ -22,7 +22,11 @@ async function defaultCoins(): Promise<string[]> {
 
 /** Latest prices. Pass coins to price just those; omit for every tradable market. */
 export async function getMids(coins?: string[]): Promise<Record<string, number>> {
-  if (SOURCE === "hl" || MOCK) return hl.getMids();
+  if (SOURCE === "hl" || MOCK) {
+    const all = await hl.getMids();
+    if (!coins || !coins.length) return all;
+    return Object.fromEntries(coins.filter((c) => all[c] != null).map((c) => [c, all[c]]));
+  }
   return pyth.getMids(coins && coins.length ? coins : await defaultCoins());
 }
 

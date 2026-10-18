@@ -8,6 +8,7 @@ import { isVerified } from "@/lib/stats";
 import { storeEnabled } from "@/lib/store";
 import { fmtAgo, fmtPct, fmtPrice, sideName, STATUS_LABEL } from "@/lib/position";
 import { baseUrl } from "@/lib/url";
+import { SOURCE_NAME as SRC } from "@/lib/prices";
 
 export const dynamic = "force-dynamic";
 
@@ -111,7 +112,7 @@ export default async function Profile({ params }: Props) {
         </section>
       ))}
 
-      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Paper positions. Entries are Pyth prices at the moment of the call; outcomes use Pyth 1-minute candles. Stops win ties with targets in the same candle.</p>
+      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Paper positions. Entries are {SRC} prices at the moment of the call; outcomes use {SRC} 1-minute candles. Stops win ties with targets in the same candle.</p>
     </main>
   );
 }
