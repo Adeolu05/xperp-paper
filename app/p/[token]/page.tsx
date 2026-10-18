@@ -3,14 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import PositionCard from "@/components/PositionCard";
 import { fmtPrice, sideName } from "@/lib/position";
-import { readPosition } from "@/lib/token";
+import { resolveRef } from "@/lib/resolve";
 import { baseUrl } from "@/lib/url";
 
 type Props = { params: Promise<{ token: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { token } = await params;
-  const r = readPosition(token);
+  const r = await resolveRef(token);
   if (!r) return { title: "Position not found" };
   const p = r.position;
   const base = await baseUrl();
@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PositionPage({ params }: Props) {
   const { token } = await params;
-  const r = readPosition(token);
+  const r = await resolveRef(token);
   if (!r) notFound();
   const base = await baseUrl();
   const url = `${base}/p/${token}`;

@@ -1,0 +1,147 @@
+// @xPerpBot — mention bot.
+//
+//  1. Poll mentions of the bot account.
+//  2. For each new mention: POST the tweet text to /api/positions (src: "x").
+//  3. Reply with the card link + what we understood (+ warnings), or the parse error.
+//  4. Every OUTCOME_CHECK_SECONDS: ask the web app for open positions that came from X,
+//     and when one has closed (tp / sl / liq) reply once more in the thread.
+//
+// State (last seen mention id) lives in bot/state.json so restarts don't re-reply.
+// All position state lives in the web app's store (Upstash), so this process is disposable.
+
+import { TwitterApi } from "twitter-api-v2";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+loadEnv(path.join(here, ".env"));
+
+const BASE = (process.env.XPERP_BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+const SECRET = must("BOT_SECRET");
+const DRY = process.env.DRY_RUN === "1";
+const POLL = Number(process.env.POLL_SECONDS ?? 45) * 1000;
+const CHECK = Number(process.env.OUTCOME_CHECK_SECONDS ?? 120) * 1000;
+const STATE = path.join(here, "state.json");
+
+const x = new TwitterApi({
+  appKey: must("X_API_KEY"),
+  appSecret: must("X_API_SECRET"),
+  accessToken: must("X_ACCESS_TOKEN"),
+  accessSecret: must("X_ACCESS_SECRET"),
+});
+
+interface State { sinceId?: string; botId?: string; botHandle?: string; handled: string[] }
+const state: State = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, "utf8")) : { handled: [] };
+const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 2));
+
+async function main() {
+  if (!state.botId) {
+    const me = await x.v2.me();
+    state.botId = me.data.id;
+    state.botHandle = me.data.username;
+    save();
+  }
+  log(`running as @${state.botHandle} → ${BASE}${DRY ? " (DRY RUN)" : ""}`);
+  await pollMentions();
+  await checkOutcomes();
+  setInterval(() => pollMentions().catch((e) => log("poll error", e?.message ?? e)), POLL);
+  setInterval(() => checkOutcomes().catch((e) => log("outcome error", e?.message ?? e)), CHECK);
+}
+
+async function pollMentions() {
+  const res = await x.v2.userMentionTimeline(state.botId!, {
+    since_id: state.sinceId,
+    max_results: 20,
+    "tweet.fields": ["author_id", "created_at", "conversation_id", "referenced_tweets"],
+    expansions: ["author_id"],
+    "user.fields": ["username"],
+  });
+  const tweets = res.data?.data ?? [];
+  const users = new Map((res.data?.includes?.users ?? []).map((u) => [u.id, u.username]));
+  // Oldest first so sinceId advances in order.
+  for (const t of tweets.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1))) {
+    state.sinceId = t.id;
+    if (state.handled.includes(t.id) || t.author_id === state.botId) continue;
+    const handle = users.get(t.author_id!) ?? "someone";
+    await handleCall(t.id, handle, t.text).catch((e) => log("handle error", t.id, e?.message ?? e));
+    state.handled.push(t.id);
+    if (state.handled.length > 500) state.handled = state.handled.slice(-500);
+    save();
+  }
+}
+
+async function handleCall(tweetId: string, handle: string, text: string) {
+  const tweetUrl = `https://x.com/${handle}/status/${tweetId}`;
+  const r = await fetch(`${BASE}/api/positions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+    body: JSON.stringify({ text, by: handle, src: "x", ref: tweetUrl, margin: 100 }),
+  });
+  const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; position?: { c: string; s: 1 | -1; l: number; e: number; t: number | null; x: number | null }; liquidation?: number };
+
+  let reply: string;
+  if (!r.ok || !j.position) {
+    reply = `@${handle} couldn't read that. ${j.error ?? ""}\nTry: "@${state.botHandle} long BTC 20x tp 90k sl 75k"`;
+  } else {
+    const p = j.position;
+    const side = p.s === 1 ? "LONG" : "SHORT";
+    const lines = [
+      `@${handle} paper ${side} ${p.c} ${p.l}x · entry ${fmt(p.e)}`,
+      `TP ${p.t ? fmt(p.t) : "none"} · SL ${p.x ? fmt(p.x) : "none"} · liq ${fmt(j.liquidation ?? 0)}`,
+    ];
+    if (j.warnings?.length) lines.push(`⚠ ${j.warnings[0]}`);
+    lines.push(j.url!);
+    reply = lines.join("\n");
+  }
+
+  const replyId = await post(reply, tweetId);
+  if (j.id && replyId) {
+    await fetch(`${BASE}/api/positions/${j.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+      body: JSON.stringify({ tweetId, replyId }),
+    }).catch(() => {});
+  }
+  log(`call from @${handle}: ${text.slice(0, 60)} → ${j.url ?? j.error}`);
+}
+
+async function checkOutcomes() {
+  const r = await fetch(`${BASE}/api/feed?open=1`);
+  const j = (await r.json()) as { enabled: boolean; items: { id: string; position: { src: string; by?: string; c: string; s: 1 | -1; l: number }; tweetId: string | null }[] };
+  if (!j.enabled) return;
+  for (const it of j.items) {
+    if (it.position.src !== "x" || !it.tweetId) continue;
+    const o = (await (await fetch(`${BASE}/api/positions/${it.id}`)).json()) as { outcome: { status: string; exitPrice?: number }; pnlPct: number | null; notified: boolean };
+    if (o.outcome.status === "open" || o.notified) continue;
+    const p = it.position;
+    const word = { tp: "✅ TARGET HIT", sl: "🛑 STOPPED OUT", liq: "💀 LIQUIDATED" }[o.outcome.status] ?? o.outcome.status.toUpperCase();
+    const text = `${word} — @${p.by} ${p.s === 1 ? "long" : "short"} ${p.c} ${p.l}x closed at ${fmt(o.outcome.exitPrice ?? 0)} (${o.pnlPct! >= 0 ? "+" : ""}${o.pnlPct!.toFixed(1)}%)\n${BASE}/p/${it.id}`;
+    await post(text, it.tweetId);
+    await fetch(`${BASE}/api/positions/${it.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+      body: JSON.stringify({ notified: true }),
+    }).catch(() => {});
+    log(`closed ${it.id}: ${word}`);
+  }
+}
+
+async function post(text: string, inReplyTo: string): Promise<string | null> {
+  if (DRY) { log("WOULD POST →", text.replace(/\n/g, " | ")); return "dry"; }
+  const res = await x.v2.tweet({ text, reply: { in_reply_to_tweet_id: inReplyTo } });
+  return res.data.id;
+}
+
+function fmt(n: number) { return n >= 100 ? n.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : n.toLocaleString("en-US", { maximumSignificantDigits: 5 }); }
+function log(...a: unknown[]) { console.log(new Date().toISOString().slice(11, 19), ...a); }
+function must(k: string): string { const v = process.env[k]; if (!v) { console.error(`Missing env ${k} (see bot/.env.example)`); process.exit(1); } return v; }
+function loadEnv(file: string) {
+  if (!fs.existsSync(file)) return;
+  for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

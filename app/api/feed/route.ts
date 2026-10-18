@@ -1,0 +1,23 @@
+// GET /api/feed?by=handle&n=30 -> recent positions (needs the store). Also ?open=1 for the bot.
+import { NextResponse } from "next/server";
+import { getMany, listIds, openIds, storeEnabled } from "@/lib/store";
+import { liqPrice } from "@/lib/position";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(req: Request) {
+  if (!storeEnabled()) return NextResponse.json({ enabled: false, items: [] });
+  const u = new URL(req.url);
+  const by = u.searchParams.get("by")?.toLowerCase().replace(/[^\w]/g, "");
+  const n = Math.min(100, Number(u.searchParams.get("n") ?? 30));
+  const ids = u.searchParams.get("open") ? await openIds() : await listIds(by ? `by:${by}` : "recent", n);
+  const items = (await getMany(ids)).map((s) => ({
+    id: s.id,
+    position: s.position,
+    liquidation: liqPrice(s.position),
+    closed: s.closed ?? null,
+    tweetId: s.tweetId ?? null,
+    replyId: s.replyId ?? null,
+  }));
+  return NextResponse.json({ enabled: true, items });
+}

@@ -1,0 +1,84 @@
+// Optional persistence: Upstash Redis over REST (free tier is plenty).
+// Set UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN. Without them the app still
+// works fully stateless (long signed links only); with them you get short links,
+// a recent-calls feed and per-caller history.
+import "server-only";
+import crypto from "node:crypto";
+import type { Position } from "./position";
+
+const URL = process.env.UPSTASH_REDIS_REST_URL;
+const TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
+
+export const storeEnabled = () => Boolean(URL && TOKEN);
+
+async function cmd<T = unknown>(...args: (string | number)[]): Promise<T> {
+  const res = await fetch(`${URL}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify(args),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`store ${res.status}`);
+  const j = (await res.json()) as { result: T; error?: string };
+  if (j.error) throw new Error(j.error);
+  return j.result;
+}
+
+export interface Stored {
+  id: string;
+  token: string;
+  position: Position;
+  // Filled in by the bot when it opens from a tweet / replies.
+  tweetId?: string;
+  replyId?: string;
+  // Filled in once the outcome is final.
+  closed?: { status: "tp" | "sl" | "liq"; exitPrice: number; exitTime: number; pnlPct: number; notified?: boolean };
+}
+
+const alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export function shortId(): string {
+  const b = crypto.randomBytes(7);
+  let s = "";
+  for (let i = 0; i < 7; i++) s += alphabet[b[i] % alphabet.length];
+  return s;
+}
+
+export async function savePosition(token: string, position: Position): Promise<Stored | null> {
+  if (!storeEnabled()) return null;
+  const id = shortId();
+  const rec: Stored = { id, token, position };
+  await cmd("SET", `pos:${id}`, JSON.stringify(rec));
+  await cmd("LPUSH", "recent", id);
+  await cmd("LTRIM", "recent", 0, 199);
+  if (position.by) await cmd("LPUSH", `by:${position.by.toLowerCase()}`, id);
+  await cmd("SADD", "open", id);
+  return rec;
+}
+
+export async function getPosition(id: string): Promise<Stored | null> {
+  if (!storeEnabled()) return null;
+  const raw = await cmd<string | null>("GET", `pos:${id}`);
+  return raw ? (JSON.parse(raw) as Stored) : null;
+}
+
+export async function updatePosition(rec: Stored): Promise<void> {
+  if (!storeEnabled()) return;
+  await cmd("SET", `pos:${rec.id}`, JSON.stringify(rec));
+  if (rec.closed) await cmd("SREM", "open", rec.id);
+}
+
+export async function listIds(key: string, n = 50): Promise<string[]> {
+  if (!storeEnabled()) return [];
+  return cmd<string[]>("LRANGE", key, 0, n - 1);
+}
+
+export async function openIds(): Promise<string[]> {
+  if (!storeEnabled()) return [];
+  return cmd<string[]>("SMEMBERS", "open");
+}
+
+export async function getMany(ids: string[]): Promise<Stored[]> {
+  if (!storeEnabled() || ids.length === 0) return [];
+  const raws = await cmd<(string | null)[]>("MGET", ...ids.map((i) => `pos:${i}`));
+  return raws.filter((r): r is string => !!r).map((r) => JSON.parse(r) as Stored);
+}

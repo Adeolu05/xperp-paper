@@ -1,12 +1,12 @@
 // The page X loads inside the post. Just the card, edge to edge.
 import { notFound } from "next/navigation";
 import PositionCard from "@/components/PositionCard";
-import { readPosition } from "@/lib/token";
+import { resolveRef } from "@/lib/resolve";
 import { baseUrl } from "@/lib/url";
 
 export default async function Embed({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const r = readPosition(token);
+  const r = await resolveRef(token);
   if (!r || !r.verified) notFound();
   const base = await baseUrl();
   return (

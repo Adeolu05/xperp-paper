@@ -10,6 +10,7 @@ import { parseCall } from "@/lib/parse";
 import { checkDraft, liqPrice, type Position, type Side } from "@/lib/position";
 import { newNonce, signPosition } from "@/lib/token";
 import { baseUrl } from "@/lib/url";
+import { savePosition } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,10 @@ export async function POST(req: Request) {
   const { errors, warnings } = checkDraft({ coin, side, leverage, margin, tp, sl }, price);
   if (errors.length) return NextResponse.json({ error: errors[0], errors }, { status: 422 });
 
+  const auth = req.headers.get("authorization") ?? "";
+  const isBot = !!process.env.BOT_SECRET && auth === `Bearer ${process.env.BOT_SECRET}`;
+  if (body.src === "x" && !isBot) return NextResponse.json({ error: "src=x is reserved for the bot." }, { status: 403 });
+
   const by = typeof body.by === "string" ? body.by.replace(/[^\w]/g, "").slice(0, 32) || undefined : undefined;
   const position: Position = {
     v: 1,
@@ -73,10 +78,14 @@ export async function POST(req: Request) {
 
   const token = signPosition(position);
   const base = await baseUrl();
+  const stored = await savePosition(token, position).catch(() => null);
+  const ref = stored ? stored.id : token;
   return NextResponse.json({
+    id: stored?.id ?? null,
     token,
-    url: `${base}/p/${token}`,
-    embedUrl: `${base}/embed/${token}`,
+    url: `${base}/p/${ref}`,
+    embedUrl: `${base}/embed/${ref}`,
+    longUrl: `${base}/p/${token}`,
     position,
     liquidation: liqPrice(position),
     warnings,

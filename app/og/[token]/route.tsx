@@ -4,7 +4,7 @@
 import { ImageResponse } from "next/og";
 import { getMids } from "@/lib/hl";
 import { fmtPct, fmtPrice, liqPrice, pnlPct, sideName } from "@/lib/position";
-import { readPosition } from "@/lib/token";
+import { resolveRef } from "@/lib/resolve";
 
 export const runtime = "nodejs";
 
@@ -12,7 +12,7 @@ const BG = "#0b0d12", PANEL = "#161a24", FG = "#e8ebf2", MUTED = "#8b93a7", UP =
 
 export async function GET(_: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const r = readPosition(token);
+  const r = await resolveRef(token);
   if (!r) return new Response("not found", { status: 404 });
   const p = r.position;
   let price: number | null = null;

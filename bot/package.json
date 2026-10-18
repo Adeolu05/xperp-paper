@@ -1,0 +1,13 @@
+{
+  "name": "xperpbot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --experimental-strip-types index.ts",
+    "dry": "DRY_RUN=1 node --experimental-strip-types index.ts"
+  },
+  "dependencies": {
+    "twitter-api-v2": "1.24.0"
+  }
+}
