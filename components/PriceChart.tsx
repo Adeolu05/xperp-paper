@@ -20,6 +20,7 @@ interface Props {
   mode?: "line" | "candles"; // candles for the trading terminal, line for compact cards
   zoom?: boolean; // fit the range to the price action only; far levels are pinned to the edges
   fill?: boolean; // shade profit/loss against entry (off when there's no position yet)
+  minimal?: boolean; // embed: no axes or clock, just price action and level tags
 }
 
 /** Short axis label: 86,471 / 2,412.1 / 0.0795 */
@@ -34,7 +35,7 @@ function cssVarOf(el: Element, name: string, fallback: string) {
   return getComputedStyle(el).getPropertyValue(name).trim() || fallback;
 }
 
-export default function PriceChart({ candles, live, levels, side, leverage, openTs, exit, height, mode = "line", zoom = false, fill = true }: Props) {
+export default function PriceChart({ candles, live, levels, side, leverage, openTs, exit, height, mode = "line", zoom = false, fill = true, minimal = false }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -63,7 +64,7 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
         return;
       }
 
-      const padL = 58, padR = 50, padT = 10, padB = 20;
+      const padL = minimal ? 6 : 58, padR = minimal ? 6 : 50, padT = minimal ? 8 : 10, padB = minimal ? 6 : 20;
       const x0 = padL, x1 = W - padR, y0 = padT, y1 = H - padB;
       const t0 = pts[0].t, t1 = pts[pts.length - 1].t || t0 + 1;
 
@@ -94,6 +95,7 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
       for (let i = 0; i <= ticks; i++) {
         const p = lo + ((hi - lo) * i) / ticks, y = Y(p);
         g.strokeStyle = line; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke();
+        if (minimal) continue;
         g.fillStyle = muted; g.textAlign = "right"; g.fillText(axisPrice(p), x0 - 6, y);
         // right axis: PnL% at this price
         const r = pnl(p);
@@ -167,6 +169,7 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
       const r = pnl(last.p);
       g.fillStyle = r >= 0 ? up : down;
       g.beginPath(); g.arc(X(last.t), Y(last.p), 3.5, 0, Math.PI * 2); g.fill();
+      if (minimal) return;
       g.textAlign = "right"; g.textBaseline = "top";
       g.fillStyle = muted; g.fillText(new Date(last.t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), x1, y1 + 4);
       g.textAlign = "left"; g.fillText(new Date(t0).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), x0, y1 + 4);
@@ -175,7 +178,7 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
     const ro = new ResizeObserver(draw);
     ro.observe(cv);
     return () => ro.disconnect();
-  }, [candles, live, levels, side, leverage, openTs, exit, height, mode, zoom, fill]);
+  }, [candles, live, levels, side, leverage, openTs, exit, height, mode, zoom, fill, minimal]);
 
   return <canvas ref={ref} className="chart" style={{ width: "100%", height: height ?? "100%", display: "block" }} aria-label="Price chart with entry, take profit, stop loss and liquidation levels" />;
 }

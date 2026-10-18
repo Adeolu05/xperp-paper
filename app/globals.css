@@ -293,29 +293,36 @@ td .src { padding: 2px 7px; margin-left: 6px; font-size: 10px; }
 .foot-note { flex-basis: 100%; font-size: 12px; color: var(--muted); }
 .card.draft .foot-note { padding-top: 2px; }
 
-/* Embed: X's player frame (≈480×360). One screen, no scroll. */
-.card.embed { border-radius: 0; border-width: 0; border-left: 5px solid var(--tone); height: 100vh; height: 100dvh; padding: 10px 12px; gap: 6px; grid-template-rows: auto auto auto minmax(50px, 1fr) auto auto; }
+/* Embed: X's player frame (≈480×360). One screen, no scroll, built for a one-second glance:
+   who + what on one line, the PnL as the biggest thing, a bare chart, levels in a line, two buttons. */
+.card.embed { border-radius: 0; border-width: 0; border-left: 5px solid var(--tone); height: 100vh; height: 100dvh; padding: 9px 12px 10px; gap: 6px 10px;
+  grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(50px, 1fr) auto auto; align-items: center; }
+.card.embed > .card-head, .card.embed > .chart-row, .card.embed > .levelrow, .card.embed > .card-actions { grid-column: 1 / -1; }
 .card.embed .card-head { flex-wrap: nowrap; }
 .card.embed .brandmark { font-size: 13px; }
-.card.embed .side, .card.embed .status { padding: 3px 8px; font-size: 11px; }
-.card.embed .ident { gap: 10px; }
+.card.embed .side, .card.embed .status, .card.embed .src, .card.embed .tailtag { padding: 2px 8px; font-size: 11px; }
+.card.embed .ident { gap: 9px; grid-column: 1; min-width: 0; }
 .card.embed .ident-logo { padding: 2px; }
-.card.embed .ident .coin { font-size: 26px; }
-.card.embed .ident .by { font-size: 12px; margin-top: 1px; }
-.card.embed .pnlbox { padding: 6px 12px 7px; border-radius: 10px; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; }
+.card.embed .ident .coin { font-size: 24px; }
+.card.embed .ident .by { font-size: 12px; margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.embed .pnlbox { grid-column: 2; padding: 0; border: 0; background: transparent; text-align: right; justify-items: end; }
 .card.embed .pnl-label { display: none; }
-.card.embed .pnl-row .big { font-size: 30px; }
-.card.embed .pnl-row .arrow { font-size: 18px; }
+.card.embed .pnl-row { justify-content: flex-end; gap: 6px; }
+.card.embed .pnl-row .big { font-size: 44px; }
+.card.embed .pnl-row .arrow { font-size: 20px; }
 .card.embed .pnlbox .sub { font-size: 11px; margin-top: 0; }
-.card.embed .chart-row { padding: 2px; border-radius: 10px; min-height: 50px; height: 100%; }
-.card.embed .levelrow { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 5px 2px; border-radius: 10px; }
-.card.embed .levelrow > div { padding: 0 8px; border-left: 0; }
-.card.embed .levelrow > div + div { border-left: 1px solid var(--line); }
-.card.embed .levelrow .k { font-size: 10px; }
+.card.embed .chart-row { padding: 2px; border-radius: 8px; min-height: 50px; height: 100%; }
+.card.embed .levelrow { display: flex; gap: 0; padding: 0; border: 0; background: transparent; border-radius: 0; }
+.card.embed .levelrow > div { display: inline-flex; gap: 5px; align-items: baseline; padding: 0 10px 0 0; border: 0 !important; }
+.card.embed .levelrow > div + div { padding-left: 10px; border-left: 1px solid var(--line) !important; }
+.card.embed .levelrow .k { font-size: 11px; }
 .card.embed .levelrow .v { font-size: 12px; }
 .card.embed .progress { display: none; }
-.card.embed .card-actions { gap: 6px; flex-wrap: nowrap; }
+.card.embed .card-actions { gap: 6px; flex-wrap: nowrap; position: relative; z-index: 2; }
 .card.embed .act { padding: 8px 8px; min-height: 34px; font-size: 12px; border-radius: 8px; flex: 1 1 0; white-space: nowrap; }
+.card.embed .cardlink { position: absolute; inset: 0; z-index: 1; }
+.card.embed .cardlink:focus-visible { outline-offset: -3px; }
+.card.embed .ident .by a { position: relative; z-index: 2; }
 
 /* ── Misc pages ── */
 .share { display: grid; gap: 10px; }

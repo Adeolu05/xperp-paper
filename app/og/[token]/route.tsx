@@ -82,104 +82,109 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
     return paperCard({ p, long, closed, ret, ret$, win, price: ref, series, outcome, liq, result, fonts });
   }
 
-  // ── Dark theme: flat 2D. Solid surfaces, 1px borders, flat green/red. No glow, no gradient, no shadow.
-  const D_BG = "#0b0d0f", D_PANEL = "#121518", D_LINE = "#272c31", D_FG = "#f2f4f5", D_MUTED = "#8a939b";
-  const D_UP = "#22c55e", D_DOWN = "#ef4444";
-  const t = win ? D_UP : D_DOWN;        // state tone
-  const sd = long ? D_UP : D_DOWN;      // side tone
+  // ── Dark theme: the poster frame. Same hierarchy as the live card: who + what on one line,
+  // PnL as the biggest thing, a bare chart, levels, two actions. Graphite chrome; colour = PnL.
+  // X's timeline thumbnail crops to the left square, so identity + PnL live in the left 600px.
+  const D_BG = "#151618", D_SURF = "#1b1d20", D_LINE = "#2b2f34", D_LINE2 = "#3a3f46", D_FG = "#eef0f2", D_MUTED = "#8d939b";
+  const D_UP = "#34c979", D_DOWN = "#ec5a56";
+  const flat = !ref || Math.abs(ret) < 0.01;
+  const t = flat ? D_FG : win ? D_UP : D_DOWN;   // PnL tone
+  const rule = flat ? D_LINE2 : t;               // left rule
+  const sd = long ? D_UP : D_DOWN;               // side tone
+  const sdInk = long ? "#0a1f12" : "#210a09";
+  const age = fmtAge((closed && outcome.exitTime ? outcome.exitTime : Date.now()) - p.ts);
 
   // Chart geometry
-  const CW = 470, CH = 150;
+  const CW = 540, CH = 300;
   const vals = series.length >= 2 ? series : [p.e, ref ?? p.e];
   const lo = Math.min(...vals, p.e), hi = Math.max(...vals, p.e);
   const span = hi - lo || p.e * 0.002;
-  const X = (i: number) => (i / (vals.length - 1)) * (CW - 8);
-  const Y = (v: number) => 10 + (1 - (v - lo) / span) * (CH - 20);
+  const X = (i: number) => 4 + (i / (vals.length - 1)) * (CW - 8);
+  const Y = (v: number) => 12 + (1 - (v - lo) / span) * (CH - 24);
   const line = vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
   const yE = Y(p.e);
+  const area = `${X(0).toFixed(1)},${yE.toFixed(1)} ${line} ${X(vals.length - 1).toFixed(1)},${yE.toFixed(1)}`;
 
   const LogoFlat = ({ size }: { size: number }) => (
-    <div style={{ width: size, height: size, borderRadius: size / 2, display: "flex", alignItems: "center", justifyContent: "center", background: "#fff", border: `2px solid ${D_LINE}` }}>
+    <div style={{ width: size, height: size, borderRadius: size / 2, display: "flex", alignItems: "center", justifyContent: "center", background: "#fff", border: `2px solid ${D_LINE2}` }}>
       {logo
         ? <img src={logo} width={Math.round(size * (fullCoin ? 0.86 : 0.66))} height={Math.round(size * (fullCoin ? 0.86 : 0.66))} alt="" />
         : <span style={{ fontSize: Math.round(size * 0.36), fontWeight: 900, color: brand }}>{badgeText(p.c)}</span>}
     </div>
   );
+  const Chip = ({ text, color, dashed, fill }: { text: string; color: string; dashed?: boolean; fill?: boolean }) => (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 16px", borderRadius: 999, border: `2px ${dashed ? "dashed" : "solid"} ${color}`, color: fill ? D_BG : color, background: fill ? color : "transparent", fontSize: 21, fontWeight: 700 }}>
+      {text}
+    </div>
+  );
+  const pnlSize = pctTxt(ret).length >= 8 ? 128 : 150;
 
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", gap: 20, padding: 28, fontFamily: "Archivo, sans-serif", color: D_FG, background: D_BG }}>
-        {/* Left: identity + PnL */}
-        <div style={{ width: 600, display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "28px 32px 30px", borderRadius: 16, border: `1px solid ${D_LINE}`, borderLeft: `6px solid ${t}`, background: D_PANEL }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 24, fontWeight: 700 }}>
-              <div style={{ width: 12, height: 12, borderRadius: 6, background: t }} /><span>xPerp</span>
+      <div style={{ width: "100%", height: "100%", display: "flex", fontFamily: "Archivo, sans-serif", color: D_FG, background: D_BG, borderLeft: `14px solid ${rule}` }}>
+        {/* Left square: who, what, how it's going */}
+        <div style={{ width: 600, display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "34px 24px 34px 36px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ fontSize: 26, fontWeight: 900, letterSpacing: -1, marginRight: 8 }}>xPerp</span>
+            {p.src === "x" ? <Chip text="on X" color={D_FG} /> : <Chip text="via web" color={D_MUTED} dashed />}
+            <Chip text={`${long ? "LONG" : "SHORT"} ${p.l}x`} color={sd} />
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+              <LogoFlat size={76} />
+              <span style={{ fontSize: 84, fontWeight: 900, letterSpacing: -4, lineHeight: 1 }}>{p.c}</span>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", borderRadius: 8, border: `2px solid ${sd}`, color: sd, fontSize: 22, fontWeight: 800 }}>
-              <Tri up={long} color={sd} /><span>{`${long ? "LONG" : "SHORT"} ${p.l}x`}</span>
+            <div style={{ display: "flex", gap: 10, fontSize: 24, marginTop: 10, color: D_MUTED }}>
+              {p.by ? <span style={{ color: D_FG, fontWeight: 600 }}>{`@${p.by}`}</span> : null}
+              <span>{`${p.by ? "· " : ""}entry ${px(p.e)} · ${closed ? "held" : "open"} ${age}`}</span>
             </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
-            <LogoFlat size={112} />
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontSize: 100, fontWeight: 900, letterSpacing: -4, lineHeight: 1 }}>{p.c}</span>
-              <div style={{ display: "flex", gap: 10, fontSize: 24, marginTop: 6, color: D_MUTED }}>
-                {p.by ? <span style={{ color: D_FG, fontWeight: 600 }}>{`@${p.by}`}</span> : null}
-                <span>{`${p.by ? "· " : ""}entry ${px(p.e)}`}</span>
-              </div>
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <span style={{ fontSize: 22, color: D_MUTED }}>{closed ? result : "Live PnL"}</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+              <span style={{ fontSize: pnlSize, fontWeight: 900, letterSpacing: -7, lineHeight: 1, color: t }}>{pctTxt(ret)}</span>
+              {!flat ? <Arrow up={win} color={t} size={44} /> : null}
             </div>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", padding: "18px 24px 20px", borderRadius: 12, border: `1px solid ${D_LINE}`, background: D_BG }}>
-            <span style={{ fontSize: 20, color: D_MUTED, letterSpacing: 1 }}>{closed ? result.toUpperCase() : "LIVE PNL"}</span>
-            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-              <span style={{ fontSize: pctTxt(ret).length >= 8 ? 80 : 100, fontWeight: 900, letterSpacing: -4, lineHeight: 1.05, color: t }}>{pctTxt(ret)}</span>
-              <Arrow up={win} color={t} size={38} />
-            </div>
-            <span style={{ fontSize: 22, color: D_MUTED }}>{closed ? `${usdTxt(ret$)} · closed at ${px(outcome.exitPrice as number)}` : `${usdTxt(ret$)} on $${p.m} · paper`}</span>
+            <span style={{ fontSize: 23, color: D_MUTED, marginTop: 6 }}>{closed ? `${usdTxt(ret$)} · closed at ${px(outcome.exitPrice as number)}` : `${usdTxt(ret$)} on $${p.m} paper${ref ? ` · mark ${px(ref)}` : ""}`}</span>
           </div>
         </div>
 
         {/* Right: chart, levels, actions */}
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "24px 26px 26px", borderRadius: 16, border: `1px solid ${D_LINE}`, background: D_PANEL }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            <LogoFlat size={48} />
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontSize: 30, fontWeight: 800, letterSpacing: -0.5 }}>{`${p.c} ${long ? "long" : "short"} ${p.l}x`}</span>
-              <span style={{ fontSize: 19, color: D_MUTED }}>{ref ? `mark ${px(ref)} · ${closed ? "at close" : "since open"}` : "since open"}</span>
-            </div>
-          </div>
-
-          <div style={{ display: "flex", position: "relative", width: CW, height: CH }}>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "34px 36px 34px 10px" }}>
+          <div style={{ display: "flex", position: "relative", width: CW, height: CH, borderRadius: 14, border: `1px solid ${D_LINE}`, background: D_SURF, overflow: "hidden" }}>
             <svg width={CW} height={CH} viewBox={`0 0 ${CW} ${CH}`}>
-              <line x1="0" y1={yE} x2={CW} y2={yE} stroke={D_MUTED} strokeDasharray="6 6" strokeWidth="2" />
+              <polygon points={area} fill={t} fillOpacity="0.09" />
+              <line x1="0" y1={yE} x2={CW} y2={yE} stroke={D_FG} strokeDasharray="7 6" strokeWidth="2" />
               <polyline points={line} fill="none" stroke={t} strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />
-              <circle cx={X(vals.length - 1)} cy={Y(vals[vals.length - 1])} r="7" fill={t} />
+              <circle cx={X(vals.length - 1)} cy={Y(vals[vals.length - 1])} r="8" fill={t} />
             </svg>
-            <span style={{ position: "absolute", left: 0, top: Math.max(0, yE - 26), fontSize: 17, color: D_MUTED }}>entry</span>
+            <span style={{ position: "absolute", left: 12, top: Math.min(CH - 30, Math.max(6, yE - 28)), fontSize: 17, color: D_FG, fontWeight: 600 }}>entry</span>
           </div>
 
-          <div style={{ display: "flex", padding: "14px 20px", borderRadius: 12, border: `1px solid ${D_LINE}`, background: D_BG }}>
-            {[["TARGET", p.t ? px(p.t) : "none", D_UP], ["STOP", p.x ? px(p.x) : "none", D_DOWN], ["LIQ", px(liq), D_FG]].map(([k, v, c], i) => (
-              <div key={k} style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4, paddingLeft: i ? 18 : 0, borderLeft: i ? `1px solid ${D_LINE}` : "none" }}>
-                <span style={{ fontSize: 16, color: D_MUTED, letterSpacing: 1 }}>{k}</span>
-                <span style={{ fontSize: 24, fontWeight: 700, color: c }}>{v}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 0, fontSize: 22 }}>
+            {[["Target", p.t ? px(p.t) : "none", p.t ? D_UP : D_MUTED], ["Stop", p.x ? px(p.x) : "none", p.x ? D_DOWN : D_MUTED], ["Liq", px(liq), D_FG]].map(([k, v, c], i) => (
+              <div key={k} style={{ display: "flex", alignItems: "baseline", gap: 10, paddingLeft: i ? 18 : 0, paddingRight: 18, borderLeft: i ? `1px solid ${D_LINE2}` : "none" }}>
+                <span style={{ color: D_MUTED, fontSize: 19 }}>{k}</span>
+                <span style={{ fontWeight: 700, color: c }}>{v}</span>
               </div>
             ))}
           </div>
 
           <div style={{ display: "flex", gap: 14 }}>
             {closed ? (
-              <div style={{ flex: 1, height: 66, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 800, color: D_BG, background: D_FG }}><span>See the full call</span></div>
+              <div style={{ flex: 1, height: 68, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 800, color: D_BG, background: D_FG }}><span>See the full call</span></div>
             ) : (
-              <div style={{ flex: 1, height: 66, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, fontSize: 24, fontWeight: 800, color: "#06130a", background: sd }}>
-                <Arrow up={long} color="#06130a" size={24} /><span>{`Tail ${long ? "long" : "short"}`}</span>
+              <div style={{ flex: 1, height: 68, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, fontSize: 24, fontWeight: 800, color: sdInk, background: sd }}>
+                <Arrow up={long} color={sdInk} size={24} /><span>{`Tail ${long ? "long" : "short"}`}</span>
               </div>
             )}
-            <div style={{ flex: 1, height: 66, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, fontWeight: 600, border: `2px solid ${D_LINE}`, color: D_FG }}>
-              <span>Open live card</span>
-            </div>
+            {closed ? null : (
+              <div style={{ flex: 1, height: 68, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 700, border: `2px solid ${long ? D_DOWN : D_UP}`, color: long ? D_DOWN : D_UP }}>
+                <span>{`Fade ${long ? "short" : "long"}`}</span>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -188,6 +193,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   );
 }
 
+function fmtAge(ms: number): string {
+  const m = Math.max(0, Math.round(ms / 60_000));
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return `${h}h ${m % 60}m`;
+  return `${Math.floor(h / 24)}d`;
+}
 
 // ───────────────────────── Paper theme (papertrade.xyz style) ─────────────────────────
 // Cream paper, black ink, everything monospace, an ASCII density field behind, the chart

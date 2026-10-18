@@ -165,6 +165,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
           height={embed ? undefined : draft ? draft.chartHeight ?? 260 : 240}
           mode="candles"
           zoom={embed || !!draft}
+          minimal={embed}
         />
       </div>
 
@@ -172,9 +173,9 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         <div><span className="k">Target</span><span className="v up">{p.t ? fmtPrice(p.t) : "none"}</span></div>
         <div><span className="k">Stop</span><span className="v down">{p.x ? fmtPrice(p.x) : "none"}</span></div>
         <div><span className="k">Liq</span><span className="v">{fmtPrice(liq)}</span></div>
-        {!embed && (draft
+        {draft
           ? <div><span className="k">Size</span><span className="v">${(p.m * p.l).toLocaleString("en-US")}</span></div>
-          : <div><span className="k">{closed ? "Held" : "Open for"}</span><span className="v">{fmtAgo(elapsed)}</span></div>)}
+          : <div><span className="k">{closed ? "Held" : "Open for"}</span><span className="v">{fmtAgo(elapsed)}</span></div>}
       </div>
 
       <div className="progress" aria-hidden="true"><div className="track"><div className="marker" style={{ left: `${markerPct}%` }} /></div></div>
@@ -183,7 +184,8 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         {draft && <span className="foot-note">This is the card people see on X. Entry locks at the live price when you open.</span>}
         {shareRef && !closed && <a className={`act tail ${side}`} href={tailHref} target={embed ? "_blank" : undefined} rel="noreferrer"><Arrow up={p.s === 1} /><span className="lbl">Tail {side}</span></a>}
         {shareRef && !closed && <a className={`act fade ${other}`} href={fadeHref} target={embed ? "_blank" : undefined} rel="noreferrer"><span className="lbl">Fade {other}</span></a>}
-        {embed && pageUrl && <a className="act ghost" href={pageUrl} target="_blank" rel="noreferrer"><CopyIcon /><span className="lbl">Open live card</span></a>}
+        {embed && pageUrl && closed && <a className="act ghost" href={pageUrl} target="_blank" rel="noreferrer"><CopyIcon /><span className="lbl">See the full card</span></a>}
+        {embed && pageUrl && <a className="cardlink" href={pageUrl} target="_blank" rel="noreferrer" aria-label="Open the live card" />}
         {!embed && !draft && <span className="foot-note">Paper position, {feed === "off" ? "connecting" : "live"}{tails > 0 ? ` · tailed ${tails}×` : ""}{p.src !== "x" ? " · handle typed on the site, not verified" : ""}</span>}
       </footer>
     </article>
