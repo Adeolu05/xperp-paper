@@ -180,5 +180,11 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
     return () => ro.disconnect();
   }, [candles, live, levels, side, leverage, openTs, exit, height, mode, zoom, fill, minimal]);
 
-  return <canvas ref={ref} className="chart" style={{ width: "100%", height: height ?? "100%", display: "block" }} aria-label="Price chart with entry, take profit, stop loss and liquidation levels" />;
+  // The wrapper's inline-size containment keeps the canvas's pixel width (clientWidth x DPR) from ever
+  // counting as a minimum width for the column. Without it, high-DPI phones ratchet the layout wider on every redraw.
+  return (
+    <div className="chartbox" style={{ contain: "inline-size", minWidth: 0, width: "100%", height: height ?? "100%" }}>
+      <canvas ref={ref} className="chart" style={{ width: "100%", height: "100%", display: "block" }} aria-label="Price chart with entry, take profit, stop loss and liquidation levels" />
+    </div>
+  );
 }
