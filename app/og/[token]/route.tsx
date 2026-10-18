@@ -268,26 +268,40 @@ function paperCard(a: {
           {field.map((row, i) => <span key={i}>{row}</span>)}
         </div>
 
-        {/* Left column: wordmark + PnL */}
-        <div style={{ position: "absolute", left: 48, top: 40, display: "flex", flexDirection: "column", gap: 0, padding: "4px 16px 10px 12px", background: "rgba(239,231,214,.86)", maxWidth: 560 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 18, color: P_INK_2, letterSpacing: 2 }}>
+        {/* Left column: wordmark, then a solid paper panel for the details and PnL */}
+        <div style={{ position: "absolute", left: 48, top: 40, display: "flex", flexDirection: "column", width: 520 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 18, color: P_INK_2, letterSpacing: 2, padding: "2px 8px", background: "rgba(239,231,214,.9)", alignSelf: "flex-start" }}>
             <span>{`xperp_`}</span><span>{`/`}</span><span>{stamp}</span>
           </div>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 18, marginTop: 10 }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 18, marginTop: 6, padding: "0 8px", background: "rgba(239,231,214,.9)", alignSelf: "flex-start" }}>
             <span style={{ fontFamily: sans ? "Archivo" : "JetBrains Mono", fontSize: 150, fontWeight: 900, letterSpacing: -9, lineHeight: 0.9 }}>{p.c.toLowerCase()}</span>
             <span style={{ fontSize: 28, fontWeight: 700, color: long ? P_UP : P_DOWN, letterSpacing: 2 }}>{`${long ? "long" : "short"} ${p.l}x`}</span>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", marginTop: 26, fontSize: 24, lineHeight: 1.5, color: P_INK }}>
-            <span>{`${who} entered at ${fmtP(p.e)}`}</span>
-            <span>{closed ? `${result.toLowerCase()} at ${fmtP(outcome.exitPrice as number)}` : price ? `mark ${fmtP(price)} - live` : "waiting for price"}</span>
-            <span>{`target ${p.t ? fmtP(p.t) : "none"} - stop ${p.x ? fmtP(p.x) : "none"}`}</span>
-            <span>{`liq ${fmtP(liq)}`}</span>
+
+          {/* Details panel: solid paper, dashed frame, label/value rows */}
+          <div style={{ display: "flex", flexDirection: "column", marginTop: 18, border: `2px dashed ${P_INK_2}`, background: P_BG, padding: "14px 18px 16px" }}>
+            {[
+              ["caller", who],
+              ["entry", fmtP(p.e)],
+              [closed ? "exit" : "mark", closed ? fmtP(outcome.exitPrice as number) : price ? fmtP(price) : "waiting"],
+              ["target", p.t ? fmtP(p.t) : "none"],
+              ["stop", p.x ? fmtP(p.x) : "none"],
+              ["liq", fmtP(liq)],
+            ].map(([k, v]) => (
+              <div key={k} style={{ display: "flex", justifyContent: "space-between", fontSize: 23, lineHeight: "34px", color: P_INK }}>
+                <span style={{ color: P_INK_2 }}>{k}</span>
+                <span style={{ fontWeight: 700 }}>{v}</span>
+              </div>
+            ))}
+            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginTop: 10, paddingTop: 12, borderTop: `2px dashed ${P_INK_2}` }}>
+              <span style={{ fontFamily: sans ? "Archivo" : "JetBrains Mono", fontSize: 84, fontWeight: 900, letterSpacing: -4, lineHeight: 1, color: tone }}>{`${ret > 0 ? "+" : ret < 0 ? "-" : ""}${Math.abs(ret).toFixed(2)}%`}</span>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", fontSize: 19, color: P_INK_2, lineHeight: 1.4 }}>
+                <span>{closed ? result.toLowerCase() : "live pnl"}</span>
+                <span style={{ color: tone, fontWeight: 700 }}>{`${ret$ >= 0 ? "+" : "-"}$${Math.abs(ret$).toFixed(2)}`}</span>
+                <span>{`on $${p.m} paper`}</span>
+              </div>
+            </div>
           </div>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 18, marginTop: 18 }}>
-            <span style={{ fontFamily: sans ? "Archivo" : "JetBrains Mono", fontSize: 96, fontWeight: 900, letterSpacing: -5, lineHeight: 1, color: tone }}>{`${ret > 0 ? "+" : ret < 0 ? "-" : ""}${Math.abs(ret).toFixed(2)}%`}</span>
-            <span style={{ fontSize: 20, color: P_INK_2 }}>{closed ? result.toLowerCase() : "live pnl"}</span>
-          </div>
-          <span style={{ marginTop: 4, fontSize: 20, color: P_INK_2 }}>{`${ret$ >= 0 ? "+" : "-"}$${Math.abs(ret$).toFixed(2)} on $${p.m} paper margin`}</span>
         </div>
 
         {/* Right: ASCII chart in a dashed frame */}
