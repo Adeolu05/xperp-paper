@@ -1,67 +1,108 @@
-// Preview image for X (mobile + collapsed card), Telegram, Discord, etc.
-// 1200×630. X's collapsed card crops this to the CENTRE SQUARE (630×630), so
-// everything that matters lives inside that square; the sides carry only branding.
+// Preview image for X, Telegram, Discord, etc. 1200×630, regenerated on each crawl.
+// Layout (Polymarket-style split): LEFT 630×630 square = side-coloured identity block
+// (coin, side, big live PnL) — this is what X shows when the card is collapsed.
+// RIGHT = live state: price sparkline since open vs entry, TP/SL, and button-like pills.
 import { ImageResponse } from "next/og";
-import { getMids } from "@/lib/hl";
-import { fmtPct, fmtPrice, liqPrice, pnlPct, sideName } from "@/lib/position";
+import { getCandles, getMids } from "@/lib/hl";
+import { fmtPct, fmtPrice, liqPrice, pnlPct, pnlUsd, sideName } from "@/lib/position";
 import { resolveRef } from "@/lib/resolve";
 
 export const runtime = "nodejs";
 
-const BG = "#0b0d12", PANEL = "#161a24", FG = "#e8ebf2", MUTED = "#8b93a7", UP = "#22c55e", DOWN = "#ef4444", ACCENT = "#f5b544";
+const BG = "#0b0d12", PANEL = "#141821", FG = "#eef1f7", MUTED = "#9aa3b8", UP = "#1fc27a", DOWN = "#ef4b55", ACCENT = "#f5b544";
 
 export async function GET(_: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const r = await resolveRef(token);
   if (!r) return new Response("not found", { status: 404 });
   const p = r.position;
-  let price: number | null = null;
-  try { price = (await getMids())[p.c] ?? null; } catch {}
-  const pct = price ? pnlPct(p, price) : null;
-  const up = (pct ?? 0) >= 0;
-  const long = p.s === 1;
-  const tone = pct == null ? MUTED : up ? UP : DOWN;
 
-  const Level = ({ k, v, c }: { k: string; v: string; c: string }) => (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", background: PANEL, borderRadius: 14, padding: "12px 0", flex: 1 }}>
-      <span style={{ fontSize: 16, color: MUTED, letterSpacing: 2 }}>{k}</span>
-      <span style={{ fontSize: 30, fontWeight: 700, color: c }}>{v}</span>
+  let price: number | null = null;
+  let closes: number[] = [];
+  try {
+    const [mids, candles] = await Promise.all([getMids(), getCandles(p.c, Math.min(p.ts, Date.now() - 3_600_000))]);
+    price = mids[p.c] ?? null;
+    closes = candles.map((c) => c.c);
+    if (price) closes.push(price);
+  } catch {}
+
+  const pct = price ? pnlPct(p, price) : null;
+  const usd = price ? pnlUsd(p, price) : null;
+  const long = p.s === 1;
+  const win = (pct ?? 0) >= 0;
+  const sideCol = long ? UP : DOWN;
+  const pnlCol = pct == null ? MUTED : win ? UP : DOWN;
+  const liq = liqPrice(p);
+
+  // Sparkline geometry (right panel): 470×150 box
+  const W = 470, H = 150;
+  const vals = closes.length >= 2 ? closes : [p.e, price ?? p.e];
+  const lo = Math.min(...vals, p.e), hi = Math.max(...vals, p.e);
+  const span = hi - lo || p.e * 0.001;
+  const X = (i: number) => (i / (vals.length - 1)) * W;
+  const Y = (v: number) => H - ((v - lo) / span) * (H - 16) - 8;
+  const pts = vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+  const area = `M0,${Y(vals[0]).toFixed(1)} L${pts.replace(/ /g, " L")} L${W},${H} L0,${H} Z`;
+  const yEntry = Y(p.e);
+
+  const Pill = ({ label, value, color, bg }: { label: string; value?: string; color: string; bg: string }) => (
+    <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "center", gap: 10, background: bg, borderRadius: 14, padding: "16px 0", fontSize: 24, fontWeight: 700, color }}>
+      <span>{label}</span>{value ? <span style={{ opacity: 0.85 }}>{value}</span> : null}
     </div>
   );
 
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", background: `linear-gradient(180deg, ${PANEL}, ${BG})`, color: FG, fontFamily: "sans-serif", position: "relative" }}>
-        {/* Side bands: branding only, safe to crop */}
-        <div style={{ position: "absolute", left: 40, top: 40, display: "flex", alignItems: "center", gap: 10, fontSize: 22, color: MUTED }}>
-          <div style={{ width: 14, height: 14, borderRadius: 7, background: ACCENT }} /><span>xPerp Paper</span>
-        </div>
-        <div style={{ position: "absolute", right: 40, bottom: 40, fontSize: 20, color: MUTED }}>paper position · live PnL in the link</div>
-        <div style={{ position: "absolute", left: 40, bottom: 40, fontSize: 20, color: MUTED }}>{`${new Date(p.ts).toISOString().slice(0, 16).replace("T", " ")} UTC`}</div>
-
-        {/* Centre square: 630 wide, everything important */}
-        <div style={{ position: "absolute", left: 285, top: 0, width: 630, height: 630, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", padding: "0 28px", gap: 18 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <span style={{ fontSize: 64, fontWeight: 800, letterSpacing: -2 }}>{p.c}</span>
-            <span style={{ fontSize: 26, fontWeight: 700, padding: "6px 14px", borderRadius: 10, background: long ? "rgba(34,197,94,.18)" : "rgba(239,68,68,.18)", color: long ? UP : DOWN }}>
-              {`${sideName(p.s).toUpperCase()} ${p.l}x`}
-            </span>
+      <div style={{ width: "100%", height: "100%", display: "flex", background: BG, color: FG, fontFamily: "sans-serif" }}>
+        {/* LEFT square: identity + live PnL. Survives the collapsed-card crop. */}
+        <div style={{ width: 630, height: 630, display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 44, background: `linear-gradient(160deg, ${sideCol} 0%, ${long ? "#0d7a4a" : "#9a1f28"} 100%)`, color: "#fff" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 22, fontWeight: 700, opacity: 0.9 }}>
+              <div style={{ width: 14, height: 14, borderRadius: 7, background: ACCENT }} /><span>xPerp</span>
+            </div>
+            <div style={{ fontSize: 20, fontWeight: 700, padding: "6px 14px", borderRadius: 999, background: "rgba(0,0,0,.28)" }}>{`${sideName(p.s).toUpperCase()} ${p.l}x`}</div>
           </div>
-          <span style={{ fontSize: 22, color: MUTED }}>{`${p.by ? `@${p.by} · ` : ""}entry ${fmtPrice(p.e)}`}</span>
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <span style={{ fontSize: 112, fontWeight: 900, letterSpacing: -6, lineHeight: 1 }}>{p.c}</span>
+            <span style={{ fontSize: 26, opacity: 0.9, marginTop: 6 }}>{`${p.by ? `@${p.by} · ` : ""}entry ${fmtPrice(p.e)}`}</span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <span style={{ fontSize: 24, opacity: 0.85, letterSpacing: 2 }}>LIVE PNL</span>
+            <span style={{ fontSize: 120, fontWeight: 900, letterSpacing: -5, lineHeight: 1 }}>{pct == null ? "—" : fmtPct(pct)}</span>
+            <span style={{ fontSize: 26, opacity: 0.9 }}>{usd == null ? "paper position" : `${usd >= 0 ? "+" : "-"}$${Math.abs(usd).toFixed(2)} on $${p.m} · paper`}</span>
+          </div>
+        </div>
 
-          <span style={{ fontSize: 132, fontWeight: 800, letterSpacing: -5, lineHeight: 1, color: tone }}>
-            {pct == null ? "LIVE" : fmtPct(pct)}
-          </span>
-          <span style={{ fontSize: 22, color: MUTED }}>{`${price ? `mark ${fmtPrice(price)} · ` : ""}return on margin`}</span>
+        {/* RIGHT: live chart + levels + buttons */}
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "40px 44px", background: PANEL }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <span style={{ fontSize: 34, fontWeight: 800, letterSpacing: -1 }}>{`${p.c} ${sideName(p.s)} ${p.l}x`}</span>
+            <span style={{ fontSize: 22, color: MUTED }}>{price ? `mark ${fmtPrice(price)} · since open` : "waiting for price"}</span>
+          </div>
 
-          <div style={{ display: "flex", gap: 12, width: "100%" }}>
-            <Level k="TARGET" v={p.t ? fmtPrice(p.t) : "none"} c={UP} />
-            <Level k="STOP" v={p.x ? fmtPrice(p.x) : "none"} c={DOWN} />
-            <Level k="LIQ" v={fmtPrice(liqPrice(p))} c={MUTED} />
+          <div style={{ display: "flex", position: "relative", width: W, height: H }}>
+            <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
+              <path d={area} fill={pnlCol} fillOpacity="0.16" />
+              <line x1="0" y1={yEntry} x2={W} y2={yEntry} stroke={MUTED} strokeDasharray="6 5" strokeWidth="2" />
+              <polyline points={pts} fill="none" stroke={pnlCol} strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />
+              <circle cx={X(vals.length - 1)} cy={Y(vals[vals.length - 1])} r="7" fill={pnlCol} />
+            </svg>
+            <div style={{ position: "absolute", left: 0, top: yEntry - 26, fontSize: 16, color: MUTED }}>entry</div>
+          </div>
+
+          <div style={{ display: "flex", gap: 18, fontSize: 21 }}>
+            <div style={{ display: "flex", flexDirection: "column" }}><span style={{ color: MUTED, fontSize: 15, letterSpacing: 2 }}>TARGET</span><span style={{ color: UP, fontWeight: 700 }}>{p.t ? fmtPrice(p.t) : "none"}</span></div>
+            <div style={{ display: "flex", flexDirection: "column" }}><span style={{ color: MUTED, fontSize: 15, letterSpacing: 2 }}>STOP</span><span style={{ color: DOWN, fontWeight: 700 }}>{p.x ? fmtPrice(p.x) : "none"}</span></div>
+            <div style={{ display: "flex", flexDirection: "column" }}><span style={{ color: MUTED, fontSize: 15, letterSpacing: 2 }}>LIQ</span><span style={{ color: MUTED, fontWeight: 700 }}>{fmtPrice(liq)}</span></div>
+          </div>
+
+          <div style={{ display: "flex", gap: 14 }}>
+            <Pill label={`Tail ${sideName(p.s)}`} color="#fff" bg={sideCol} />
+            <Pill label="Open live card" color={FG} bg="#242a38" />
           </div>
         </div>
       </div>
     ),
-    { width: 1200, height: 630, headers: { "cache-control": "public, max-age=30, s-maxage=30" } },
+    { width: 1200, height: 630, headers: { "cache-control": "public, max-age=20, s-maxage=20" } },
   );
 }
