@@ -6,6 +6,11 @@ import PositionCard from "@/components/PositionCard";
 import { fmtAgo, fmtPct, fmtPrice, sideName, STATUS_LABEL } from "@/lib/position";
 import { computeOutcome } from "@/lib/outcome";
 import ShareBox from "@/components/ShareBox";
+import CallRail, { type RailData } from "@/components/CallRail";
+import { computeStats, loadCalls } from "@/lib/profile";
+import { getMany, openIds, storeEnabled } from "@/lib/store";
+import { getMids } from "@/lib/hl";
+import { pnlPct } from "@/lib/position";
 import { resolveRef } from "@/lib/resolve";
 import { tailCount } from "@/lib/store";
 import { normalizeTheme } from "@/lib/position";
@@ -54,12 +59,35 @@ export default async function PositionPage({ params }: Props) {
     ? `${who} ${sideName(p.s)} ${p.c} ${p.l}x from ${fmtPrice(p.e)} → ${STATUS_LABEL[settled.status].toLowerCase()}, ${fmtPct(settled.pnlPct)} in ${fmtAgo(settled.exitTime - p.ts)}`
     : `${who} ${sideName(p.s)} ${p.c} ${p.l}x from ${fmtPrice(p.e)}${p.t ? `, target ${fmtPrice(p.t)}` : ""}${p.x ? `, stop ${fmtPrice(p.x)}` : ""} — live PnL:`;
 
+  // Rail context (needs the store): the caller's record and other open calls, and this market's other open calls.
+  const rail: RailData = { stats: null, theirs: [], sameMarket: [] };
+  if (storeEnabled()) {
+    try {
+      const [calls, open, mids] = await Promise.all([
+        p.by ? loadCalls(p.by, 60) : Promise.resolve([]),
+        openIds().then((ids) => getMany(ids.slice(0, 60))),
+        getMids().catch(() => ({} as Record<string, number>)),
+      ]);
+      if (p.by) rail.stats = computeStats(p.by, calls);
+      rail.theirs = calls.filter((c) => c.status === "open" && c.id !== r.stored?.id).slice(0, 5);
+      rail.sameMarket = open
+        .filter((s) => s.position.c === p.c && s.id !== r.stored?.id && !s.closed)
+        .sort((a, b) => b.position.ts - a.position.ts).slice(0, 5)
+        .map((s) => ({ id: s.id, position: s.position, pnlPct: mids[s.position.c] ? pnlPct(s.position, mids[s.position.c]) : null }));
+    } catch {}
+  }
+
   return (
-    <main className="wrap themed" style={{ maxWidth: 680 }} data-theme={normalizeTheme(r.position.th) ?? normalizeTheme(process.env.NEXT_PUBLIC_CARD_THEME) ?? "dark"}>
+    <main className="shell themed callpage" data-theme={normalizeTheme(r.position.th) ?? normalizeTheme(process.env.NEXT_PUBLIC_CARD_THEME) ?? "dark"}>
       <Nav />
-      {!r.verified && <div className="unverified" style={{ marginBottom: 12 }}>This link's signature doesn't match. Its numbers may have been edited. Don't trust it.</div>}
-      <PositionCard position={r.position} shareRef={token} tails={tails} settled={settled} />
-      <ShareBox url={url} tweet={tweet} storeId={r.stored?.id ?? null} settled={!!settled} />
+      <div className="callgrid">
+        <div className="callmain">
+          {!r.verified && <div className="unverified" style={{ marginBottom: 12 }}>This link's signature doesn't match. Its numbers may have been edited. Don't trust it.</div>}
+          <PositionCard position={r.position} shareRef={token} tails={tails} settled={settled} />
+          <ShareBox url={url} tweet={tweet} storeId={r.stored?.id ?? null} settled={!!settled} />
+        </div>
+        <CallRail p={p} tails={tails} data={rail} />
+      </div>
     </main>
   );
 }
