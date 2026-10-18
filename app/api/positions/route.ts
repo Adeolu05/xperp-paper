@@ -6,7 +6,7 @@
 //   { text: "Open 50x long on btc tp 90k sl 75k", by?: "coon", src?: "x", ref?: "<tweet url>" }
 import { NextResponse } from "next/server";
 import { getMids, SOURCE_NAME } from "@/lib/prices";
-import { parseCall } from "@/lib/parse";
+import { parseCallSmart } from "@/lib/llmParse";
 import { cached } from "@/lib/cache";
 import { getMarketStats } from "@/lib/hl";
 import { checkDraft, normalizeTheme, liqPrice, type Position, type Side } from "@/lib/position";
@@ -31,11 +31,13 @@ export async function POST(req: Request) {
   }
 
   let coin: string, side: Side, leverage: number, tp: number | null, sl: number | null;
+  let parsedBy: "rules" | "llm" | "form" = "form";
   if (typeof body.text === "string") {
     const markets = await cached("markets", 10_000, getMarketStats).then((m) => m.map((x) => x.coin)).catch(() => undefined);
-    const parsed = parseCall(body.text, { markets });
+    const parsed = await parseCallSmart(body.text, markets);
     if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 422 });
     ({ coin, side, leverage, tp, sl } = parsed);
+    parsedBy = parsed.via;
   } else {
     coin = String(body.coin ?? "").toUpperCase();
     side = body.side === "short" || body.side === -1 ? -1 : 1;
@@ -95,5 +97,6 @@ export async function POST(req: Request) {
     position,
     liquidation: liqPrice(position),
     warnings,
+    parsedBy,
   });
 }

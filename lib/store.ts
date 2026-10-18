@@ -11,7 +11,8 @@ const TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
 
 export const storeEnabled = () => Boolean(URL && TOKEN);
 
-async function cmd<T = unknown>(...args: (string | number)[]): Promise<T> {
+/** Raw Redis command against the store. Other server modules (the fee ledger) build on this. */
+export async function cmd<T = unknown>(...args: (string | number)[]): Promise<T> {
   const res = await fetch(`${URL}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },

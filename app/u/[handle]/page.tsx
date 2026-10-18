@@ -9,6 +9,7 @@ import { storeEnabled } from "@/lib/store";
 import { fmtAgo, fmtPct, fmtPrice, sideName, STATUS_LABEL } from "@/lib/position";
 import { baseUrl } from "@/lib/url";
 import { SOURCE_NAME as SRC } from "@/lib/prices";
+import { earnings, realTailEnabled, CALLER_SHARE } from "@/lib/ledger";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,8 @@ export default async function Profile({ params }: Props) {
   const statRows = verifiedRows.length ? verifiedRows : webRows;
   const unverifiedStats = verifiedRows.length === 0 && webRows.length > 0;
   const s = computeStats(handle, statRows);
+  const earn = enabled ? await earnings(handle).catch(() => null) : null;
+  const showEarn = !!earn && (realTailEnabled() || earn.tails > 0);
   const openRows = calls.filter((c) => c.status === "open");
   const closedRows = calls.filter((c) => c.status !== "open");
 
@@ -73,6 +76,18 @@ export default async function Profile({ params }: Props) {
       {unverifiedStats && <div className="note warn unver">These numbers come from calls opened on the site with a typed handle, so they can't be tied to @{handle} on X. Calls tweeted at @{BOT} are verified and rank on the leaderboard.</div>}
       {!enabled && <div className="empty">No history here yet. If that's you: tweet <b>@{BOT} long BTC 20x tp 90k sl 75k</b> and it lands on this page.</div>}
       {enabled && calls.length === 0 && <div className="empty">No calls from @{handle} yet. If that's you: tweet <b>@{BOT} long BTC 20x tp 90k sl 75k</b> and it lands here with a live card.</div>}
+
+      {showEarn && earn && (
+        <section className="panel earn" aria-labelledby="earn">
+          <div className="earn-head"><h2 id="earn" className="tabh">Earned from tailers</h2><span className="muted">{Math.round(CALLER_SHARE * 100)}% of xPerp's fee on every real-money tail of @{handle}'s calls</span></div>
+          <dl className="earn-stats">
+            <div><dt>Earned</dt><dd className="num">${earn.earnedUsd.toFixed(2)}<small>{earn.paidUsd > 0 ? `$${earn.paidUsd.toFixed(2)} paid out` : "nothing paid out yet"}</small></dd></div>
+            <div><dt>Real tails</dt><dd className="num">{earn.tails}<small>{earn.wallets} wallet{earn.wallets === 1 ? "" : "s"}</small></dd></div>
+            <div><dt>Tailed volume</dt><dd className="num">${Math.round(earn.volumeUsd).toLocaleString()}<small>notional, all venues</small></dd></div>
+          </dl>
+          {earn.tails === 0 && <p className="muted" style={{ fontSize: 12, margin: 0 }}>Real-money tailing isn't live yet. When it is, every tail of a call from this page shows up here.</p>}
+        </section>
+      )}
 
       {(s.best || s.worst) && (
         <div className="bw">

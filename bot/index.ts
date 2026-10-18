@@ -100,7 +100,7 @@ async function handleCall(tweetId: string | null, handle: string, text: string) 
     headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
     body: JSON.stringify({ text, by: handle, src: "x", ref: tweetUrl, margin: 100 }),
   });
-  const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; position?: { c: string; s: 1 | -1; l: number; e: number; t: number | null; x: number | null }; liquidation?: number };
+  const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; parsedBy?: string; position?: { c: string; s: 1 | -1; l: number; e: number; t: number | null; x: number | null }; liquidation?: number };
 
   let reply: string;
   if (r.status === 403) { log("BOT_SECRET rejected by the web app: it must match Vercel's BOT_SECRET exactly."); }
@@ -117,6 +117,7 @@ async function handleCall(tweetId: string | null, handle: string, text: string) 
       `TP ${p.t ? fmt(p.t) : "none"} · SL ${p.x ? fmt(p.x) : "none"} · liq ${fmt(j.liquidation ?? 0)}`,
     ];
     if (j.warnings?.length) lines.push(`⚠ ${j.warnings[0]}`);
+    if (j.parsedBy === "llm") lines.push("Read with AI, check the numbers. Reply \"close\" if wrong.");
     lines.push(j.url!);
     reply = lines.join("\n");
   }

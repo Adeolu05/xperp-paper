@@ -120,7 +120,7 @@ export default async function Landing({ searchParams }: Props) {
 
       <footer className="foot">
         <span>xPerp paper. Paper positions on {SRC} prices. Not advice, not custody, not a broker.</span>
-        <span><a href="https://github.com/Adeolu05/xperp-paper" target="_blank" rel="noreferrer">Source</a></span>
+        <span><Link href="/terms">Terms</Link> · <a href="https://github.com/Adeolu05/xperp-paper" target="_blank" rel="noreferrer">Source</a></span>
       </footer>
     </main>
   );
