@@ -3,7 +3,9 @@ import Link from "next/link";
 import Nav from "@/components/Nav";
 import { notFound } from "next/navigation";
 import PositionCard from "@/components/PositionCard";
-import { fmtPrice, sideName } from "@/lib/position";
+import { fmtAgo, fmtPct, fmtPrice, sideName, STATUS_LABEL } from "@/lib/position";
+import { computeOutcome } from "@/lib/outcome";
+import ShareBox from "@/components/ShareBox";
 import { resolveRef } from "@/lib/resolve";
 import { tailCount } from "@/lib/store";
 import { normalizeTheme } from "@/lib/position";
@@ -41,19 +43,23 @@ export default async function PositionPage({ params }: Props) {
   const base = await baseUrl();
   const url = `${base}/p/${token}`;
   const tails = r.stored ? await tailCount(r.stored.id) : 0;
+  const p = r.position;
+  // Settled state for the card and the share text (stored result wins; otherwise check the candles).
+  let settled = r.stored?.closed ? { status: r.stored.closed.status, exitPrice: r.stored.closed.exitPrice, exitTime: r.stored.closed.exitTime, pnlPct: r.stored.closed.pnlPct } : null;
+  if (!settled) {
+    try { const o = await computeOutcome(p); if (o.outcome.status !== "open") settled = { status: o.outcome.status, exitPrice: o.outcome.exitPrice as number, exitTime: o.outcome.exitTime as number, pnlPct: o.pnlPct as number }; } catch {}
+  }
+  const who = p.by ? `@${p.by}` : "A paper";
+  const tweet = settled
+    ? `${who} ${sideName(p.s)} ${p.c} ${p.l}x from ${fmtPrice(p.e)} → ${STATUS_LABEL[settled.status].toLowerCase()}, ${fmtPct(settled.pnlPct)} in ${fmtAgo(settled.exitTime - p.ts)}`
+    : `${who} ${sideName(p.s)} ${p.c} ${p.l}x from ${fmtPrice(p.e)}${p.t ? `, target ${fmtPrice(p.t)}` : ""}${p.x ? `, stop ${fmtPrice(p.x)}` : ""} — live PnL:`;
 
   return (
     <main className="wrap themed" style={{ maxWidth: 680 }} data-theme={normalizeTheme(r.position.th) ?? normalizeTheme(process.env.NEXT_PUBLIC_CARD_THEME) ?? "dark"}>
       <Nav />
       {!r.verified && <div className="unverified" style={{ marginBottom: 12 }}>This link's signature doesn't match. Its numbers may have been edited. Don't trust it.</div>}
-      <PositionCard position={r.position} shareRef={token} tails={tails} />
-      <div className="panel share" style={{ marginTop: 16, padding: 14 }}>
-        <input readOnly value={url} aria-label="Share link" />
-        <div className="actions">
-          <a className="btn sm" href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}`} target="_blank" rel="noreferrer">Post on X</a>
-          <Link className="btn ghost sm" href="/trade">Open your own call</Link>
-        </div>
-      </div>
+      <PositionCard position={r.position} shareRef={token} tails={tails} settled={settled} />
+      <ShareBox url={url} tweet={tweet} storeId={r.stored?.id ?? null} settled={!!settled} />
     </main>
   );
 }

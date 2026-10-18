@@ -6,7 +6,7 @@ import { fetchCandles as getCandles } from "@/lib/client";
 import { useLivePrices, useTween } from "@/lib/live";
 import {
   fmtAgo, fmtPct, fmtPrice, fmtUsd, liqPrice, liveOutcome, pnlPct, pnlUsd, resolveOutcome, sideName,
-  normalizeTheme, type Candle, type Outcome, type Position,
+  normalizeTheme, STATUS_LABEL, type Candle, type Outcome, type Position,
 } from "@/lib/position";
 import PriceChart from "./PriceChart";
 import CoinIcon from "./CoinIcon";
@@ -19,10 +19,10 @@ export interface Draft { candles: Candle[]; price: number | null; chartHeight?: 
 
 /** `draft` turns the card into the live preview on the trade page: candles and price come from
  *  the parent, nothing is fetched, no actions. Everything else renders exactly as it will on X. */
-export default function PositionCard({ position: p, embed = false, pageUrl, shareRef, draft, tails = 0 }: { position: Position; embed?: boolean; pageUrl?: string; shareRef?: string; draft?: Draft; tails?: number }) {
+export default function PositionCard({ position: p, embed = false, pageUrl, shareRef, draft, tails = 0, settled }: { position: Position; embed?: boolean; pageUrl?: string; shareRef?: string; draft?: Draft; tails?: number; settled?: Outcome | null }) {
   const [price, setPrice] = useState<number | null>(null);
   const [flash, setFlash] = useState<"up" | "down" | "">("");
-  const [outcome, setOutcome] = useState<Outcome>({ status: "open" });
+  const [outcome, setOutcome] = useState<Outcome>(settled && settled.status !== "open" ? settled : { status: "open" });
   const [now, setNow] = useState(() => Date.now());
   const [candles, setCandles] = useState<Candle[]>([]);
   const lastPrice = useRef<number | null>(null);
@@ -99,7 +99,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
   const lo = p.s === 1 ? (p.x ?? liq) : (p.t ?? p.e * (1 - 1 / p.l));
   const hi = p.s === 1 ? (p.t ?? p.e * (1 + 1 / p.l)) : (p.x ?? liq);
   const markerPct = refPrice == null ? 50 : Math.min(100, Math.max(0, ((refPrice - lo) / (hi - lo)) * 100));
-  const statusText = draft ? "Preview" : { open: "Open", tp: "Target hit", sl: "Stopped out", liq: "Liquidated" }[outcome.status];
+  const statusText = draft ? "Preview" : STATUS_LABEL[outcome.status];
   const statusClass = draft ? "preview" : outcome.status;
   const shownCandles = draft ? draft.candles : candles;
   const elapsed = (closed && outcome.exitTime ? outcome.exitTime : now) - p.ts;
@@ -170,8 +170,8 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
       </div>
 
       <div className="levelrow">
-        <div><span className="k">Target</span><span className="v up">{p.t ? fmtPrice(p.t) : "none"}</span></div>
-        <div><span className="k">Stop</span><span className="v down">{p.x ? fmtPrice(p.x) : "none"}</span></div>
+        <div><span className="k">Target</span><span className={`v ${p.t ? "up" : "muted"}`}>{p.t ? fmtPrice(p.t) : "none"}</span></div>
+        <div><span className="k">Stop</span><span className={`v ${p.x ? "down" : "muted"}`}>{p.x ? fmtPrice(p.x) : "none"}</span></div>
         <div><span className="k">Liq</span><span className="v">{fmtPrice(liq)}</span></div>
         {draft
           ? <div><span className="k">Size</span><span className="v">${(p.m * p.l).toLocaleString("en-US")}</span></div>
@@ -186,7 +186,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         {shareRef && !closed && <a className={`act fade ${other}`} href={fadeHref} target={embed ? "_blank" : undefined} rel="noreferrer"><span className="lbl">Fade {other}</span></a>}
         {embed && pageUrl && closed && <a className="act ghost" href={pageUrl} target="_blank" rel="noreferrer"><CopyIcon /><span className="lbl">See the full card</span></a>}
         {embed && pageUrl && <a className="cardlink" href={pageUrl} target="_blank" rel="noreferrer" aria-label="Open the live card" />}
-        {!embed && !draft && <span className="foot-note">Paper position, {feed === "off" ? "connecting" : "live"}{tails > 0 ? ` · tailed ${tails}×` : ""}{p.src !== "x" ? " · handle typed on the site, not verified" : ""}</span>}
+        {!embed && !draft && <span className="foot-note">{closed && outcome.exitTime ? `Settled ${new Date(outcome.exitTime).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} at ${fmtPrice(outcome.exitPrice as number)}` : `Paper position, ${feed === "off" ? "connecting" : "live"}`}{tails > 0 ? ` · tailed ${tails}×` : ""}{p.src !== "x" ? " · handle typed on the site, not verified" : ""}</span>}
       </footer>
     </article>
   );

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkDraft, liqPrice, pnlPct, resolveOutcome, type Position } from "../lib/position.ts";
+import { checkDraft, EXPIRY_MS, liqPrice, pnlPct, resolveOutcome, type Candle, type Position } from "../lib/position.ts";
 import { parseCall, parseAmount } from "../lib/parse.ts";
 
 const base: Position = { v: 1, c: "BTC", s: 1, l: 50, m: 100, e: 80000, t: 90000, x: 75000, ts: 1000, src: "web", n: "a" };
@@ -63,4 +63,15 @@ test("parseCall: variations", () => {
   assert.deepEqual(parseCall("long sol x10 tp: 300"), { coin: "SOL", side: 1, leverage: 10, tp: 300, sl: null });
   assert.deepEqual(parseCall("@xPerpBot bitcoin long"), { coin: "BTC", side: 1, leverage: 1, tp: null, sl: null });
   assert.ok("error" in parseCall("@xPerpBot gm"));
+});
+
+test("resolveOutcome: a call with no levels settles at the first candle past expiry", () => {
+  const p: Position = { v: 1, c: "BTC", s: 1, l: 2, m: 100, e: 100, t: null, x: null, ts: 0, src: "web", n: "n" };
+  const day = 24 * 60 * 60 * 1000;
+  const candles: Candle[] = [1, 2, 3, 6, 7.5].map((d) => ({ t: d * day, o: 101 + d, h: 102 + d, l: 100 + d, c: 101.5 + d }));
+  const o = resolveOutcome(p, candles);
+  assert.equal(o.status, "closed");
+  assert.equal(o.exitPrice, 101 + 7.5);
+  assert.equal(o.exitTime, EXPIRY_MS);
+  assert.equal(resolveOutcome(p, candles.slice(0, 4)).status, "open");
 });

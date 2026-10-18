@@ -3,9 +3,9 @@
 // Logic (parse, draft checks, open, tail/fade, feed) is unchanged; this is the layout layer.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MarketStat } from "@/lib/hl";
-import { feedLabel, useLivePrices } from "@/lib/live";
+import { useLivePrices } from "@/lib/live";
 import { fetchCandles, fetchMarkets } from "@/lib/client";
-import { checkDraft, fmtPct, fmtPrice, liqPrice, pnlUsd, THEMES, normalizeTheme, type Candle, type CardTheme, type Position, type Side } from "@/lib/position";
+import { checkDraft, fmtPct, fmtPrice, liqPrice, pnlUsd, sideName, THEMES, normalizeTheme, type Candle, type CardTheme, type Position, type Side } from "@/lib/position";
 import { parseCall } from "@/lib/parse";
 import PositionCard from "./PositionCard";
 import CoinIcon from "./CoinIcon";
@@ -36,8 +36,10 @@ export default function Terminal() {
   const [by, setBy] = useState("");
   const [quick, setQuick] = useState("");
   const [busy, setBusy] = useState(false);
+  const [touched, setTouched] = useState(false); // warnings stay quiet until the user has done something
   const [err, setErr] = useState<string | null>(null);
-  const [opened, setOpened] = useState<{ url: string; id: string | null; token: string } | null>(null);
+  const [opened, setOpened] = useState<{ url: string; id: string | null; token: string; position: Position } | null>(null);
+  const previewRef = useRef<HTMLElement>(null);
   const [copied, setCopied] = useState(false);
   const [feedKey, setFeedKey] = useState(0);
   const [tail, setTail] = useState<{ ref: string; by?: string; coin: string; fade: boolean } | null>(null);
@@ -111,12 +113,20 @@ export default function Terminal() {
   // The tweet-style line parses as you type. Valid parts flow into the fields at once;
   // leverage only when it's actually written (the parser defaults to 1x otherwise).
   const parsed = useMemo(() => (quick.trim() ? parseCall(quick) : null), [quick]);
+  // Only fields whose parsed value actually changed are written, so editing the form by hand
+  // isn't undone by the next keystroke in the text line.
+  const lastApplied = useRef<{ coin?: string; side?: Side; lev?: number; tp?: number | null; sl?: number | null }>({});
   useEffect(() => {
     if (!parsed || "error" in parsed) return;
-    setCoin(parsed.coin); setSide(parsed.side);
-    if (/\d\s*x\b|\bx\s*\d/i.test(quick)) setLev(Math.min(maxLev, Math.max(1, parsed.leverage)));
-    if (parsed.tp) setTp(String(parsed.tp));
-    if (parsed.sl) setSl(String(parsed.sl));
+    const la = lastApplied.current;
+    if (parsed.coin !== la.coin) setCoin(parsed.coin);
+    if (parsed.side !== la.side) setSide(parsed.side);
+    const hasLev = /\d\s*x\b|\bx\s*\d/i.test(quick);
+    const lv = hasLev ? Math.min(maxLev, Math.max(1, parsed.leverage)) : undefined;
+    if (lv != null && lv !== la.lev) setLev(lv);
+    if (parsed.tp && parsed.tp !== la.tp) setTp(String(parsed.tp));
+    if (parsed.sl && parsed.sl !== la.sl) setSl(String(parsed.sl));
+    lastApplied.current = { coin: parsed.coin, side: parsed.side, lev: lv ?? la.lev, tp: parsed.tp, sl: parsed.sl };
   }, [parsed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Preview entry: frozen when the market changes, so the preview PnL moves like a real card.
@@ -129,29 +139,34 @@ export default function Terminal() {
   } : null;
 
   async function open() {
+    setTouched(true);
     setBusy(true); setErr(null); setOpened(null); setCopied(false);
     try {
       const res = await fetch("/api/positions", { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ coin, side: side === 1 ? "long" : "short", leverage: lev, margin: marginNum, tp: tp || null, sl: sl || null, by: by || undefined, tail: tail?.ref, fade: tail?.fade || undefined, theme }) });
       const j = await res.json();
       if (!res.ok) { setErr(j.error ?? "Something went wrong."); return; }
-      setOpened({ url: j.url, id: j.id, token: j.token });
-      rememberCall({ ref: j.id ?? j.token, url: j.url, position: j.position });
+      setOpened({ url: j.url, id: j.id, token: j.token, position: j.position });
+      rememberCall({ ref: j.id ?? j.token, url: j.url, position: j.position, token: j.token });
       setFeedKey((k) => k + 1);
-      setPreviewEntry(null);
+      // The preview becomes the real card; bring it into view (it's below the form on phones).
+      requestAnimationFrame(() => previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch { setErr("Network error. Try again."); } finally { setBusy(false); }
   }
   async function copy(t: string) { try { await navigator.clipboard.writeText(t); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {} }
-  const tweetHref = opened ? `https://twitter.com/intent/tweet?text=${encodeURIComponent(`${side === 1 ? "Long" : "Short"} ${coin} ${lev}x${tp ? ` tp ${tp}` : ""}${sl ? ` sl ${sl}` : ""} — paper position, live PnL:`)}&url=${encodeURIComponent(opened.url)}` : "#";
+  const BOT_HANDLE = process.env.NEXT_PUBLIC_BOT_HANDLE ?? "xPerpBot";
+  const tweetText = opened ? `${sideName(opened.position.s)} ${opened.position.c} ${opened.position.l}x from ${fmtPrice(opened.position.e)}${opened.position.t ? `, target ${fmtPrice(opened.position.t)}` : ""}${opened.position.x ? `, stop ${fmtPrice(opened.position.x)}` : ""} — paper call via @${BOT_HANDLE}, live PnL:` : "";
+  const tweetHref = opened ? `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}&url=${encodeURIComponent(opened.url)}` : "#";
+  const reset = () => { setOpened(null); setErr(null); setCopied(false); setPreviewEntry(null); };
 
   const filtered = markets.filter((m) => m.coin.toLowerCase().includes(search.toLowerCase())).slice(0, 40);
   const canOpen = !busy && !!price && check.errors.length === 0;
   const sideWord = side === 1 ? "long" : "short";
   const openLabel = busy ? "Opening…" : `Open ${sideWord} ${coin} ${lev}x`;
 
-  const openBtn = (extra = "") => (
-    <button type="button" className={`btn open side-${sideWord} ${extra}`} disabled={!canOpen} onClick={open}>{openLabel}</button>
-  );
+  const openBtn = (extra = "") => opened
+    ? <button type="button" className={`btn open ghost ${extra}`} onClick={reset}>Open another call</button>
+    : <button type="button" className={`btn open side-${sideWord} ${extra}`} disabled={!canOpen} onClick={open}>{openLabel}</button>;
 
   return (
     <div className="term">
@@ -258,35 +273,41 @@ export default function Terminal() {
           </dl>
 
           {check.errors.map((e) => <div key={e} className="note err">{e}</div>)}
-          {check.warnings.map((w) => <div key={w} className="note warn">{w}</div>)}
+          {check.warnings.map((w) => <div key={w} className={`note${touched || tp || sl || quick ? " warn" : ""}`}>{w}</div>)}
           {err && <div className="note err">{err}</div>}
 
           {openBtn()}
 
-          {opened && (
-            <div className="opened" role="status">
-              <strong>Opened at {fmtPrice(price)}. The link is signed, so nobody can edit the numbers.</strong>
-              <input readOnly value={opened.url} onFocus={(e) => e.currentTarget.select()} aria-label="Share link" />
-              <div className="actions">
-                <a className="btn sm" href={tweetHref} target="_blank" rel="noreferrer">Post on X</a>
-                <button type="button" className="btn ghost sm" onClick={() => copy(opened.url)}>{copied ? "Copied" : "Copy link"}</button>
-                <a className="btn ghost sm" href={opened.url}>View card</a>
-              </div>
-            </div>
-          )}
         </section>
 
         {/* ── Live preview ── */}
-        <section className="preview" aria-label="Card preview">
-          <div className="pvbar">
-            <span className="pvtitle"><b>Preview</b> · what X shows · {feedLabel(feed)}</span>
-            <div className="tfs" role="tablist" aria-label="Chart timeframe">
-              {TIMEFRAMES.map(([k]) => <button key={k} type="button" role="tab" aria-selected={tf === k} className="tf" onClick={() => setTf(k)}>{k}</button>)}
-            </div>
-          </div>
-          {previewPos
-            ? <PositionCard key={`${coin}-${theme}`} position={previewPos} draft={{ candles, price: price || null }} />
-            : <div className="card" style={{ minHeight: 520, display: "grid", placeItems: "center" }}><span className="muted">Waiting for the {coin} price…</span></div>}
+        <section className="preview" aria-label="Card preview" ref={previewRef}>
+          {opened ? (
+            <>
+              <div className="pvbar"><span className="pvtitle"><b>Opened at {fmtPrice(opened.position.e)}.</b> The link is signed, so nobody can edit the numbers.</span></div>
+              <PositionCard key={opened.id ?? opened.token} position={opened.position} shareRef={opened.id ?? opened.token} />
+              <div className="opened" role="status">
+                <input readOnly value={opened.url} onFocus={(e) => e.currentTarget.select()} aria-label="Share link" />
+                <div className="actions">
+                  <a className="btn sm" href={tweetHref} target="_blank" rel="noreferrer">Post on X</a>
+                  <button type="button" className="btn ghost sm" onClick={() => copy(opened.url)}>{copied ? "Copied" : "Copy link"}</button>
+                  <a className="btn ghost sm" href={opened.url}>Open the card page</a>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="pvbar">
+                <span className="pvtitle"><b>Preview</b> · the card as it will appear · {feed === "off" ? "connecting" : "live"}</span>
+                <div className="tfs" role="tablist" aria-label="Chart timeframe">
+                  {TIMEFRAMES.map(([k]) => <button key={k} type="button" role="tab" aria-selected={tf === k} className="tf" onClick={() => setTf(k)}>{k}</button>)}
+                </div>
+              </div>
+              {previewPos
+                ? <PositionCard key={`${coin}-${theme}`} position={previewPos} draft={{ candles, price: price || null }} />
+                : <div className="card" style={{ minHeight: 520, display: "grid", placeItems: "center" }}><span className="muted">Waiting for the {coin} price…</span></div>}
+            </>
+          )}
           <dl className="mstats">
             <div><dt>24h volume</dt><dd>{stat ? fmtBig(stat.volume24h) : "…"}</dd></div>
             <div><dt>Open interest</dt><dd>{stat ? fmtBig(stat.openInterest) : "…"}</dd></div>

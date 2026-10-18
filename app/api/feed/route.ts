@@ -10,8 +10,11 @@ export async function GET(req: Request) {
   const u = new URL(req.url);
   const by = u.searchParams.get("by")?.toLowerCase().replace(/[^\w]/g, "");
   const n = Math.min(100, Number(u.searchParams.get("n") ?? 30));
-  const ids = u.searchParams.get("open") ? await openIds() : await listIds(by ? `by:${by}` : "recent", n);
-  const items = (await getMany(ids)).map((s) => ({
+  const open = !!u.searchParams.get("open");
+  const ids = open && !by ? await openIds() : await listIds(by ? `by:${by}` : "recent", open ? 100 : n);
+  let stored = await getMany(ids);
+  if (open) stored = stored.filter((s) => !s.closed).slice(0, n); // ?by=&open=1 → that caller's open calls, newest first
+  const items = stored.map((s) => ({
     id: s.id,
     position: s.position,
     liquidation: liqPrice(s.position),

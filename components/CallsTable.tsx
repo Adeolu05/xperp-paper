@@ -2,15 +2,15 @@
 // Recent calls (from the store, when enabled) and your own calls (this browser).
 import { useEffect, useState } from "react";
 import CoinIcon from "./CoinIcon";
-import { fmtAgo, fmtPct, fmtPrice, pnlPct, sideName, type Position } from "@/lib/position";
+import { fmtAgo, fmtPct, fmtPrice, pnlPct, sideName, STATUS_LABEL, type Position } from "@/lib/position";
 
 interface Row { id?: string | null; ref: string; url: string; position: Position; closed?: { status: string; exitPrice: number; pnlPct: number } | null }
 
 const KEY = "xperp:mine";
-export function rememberCall(r: { ref: string; url: string; position: Position }) {
+export function rememberCall(r: { ref: string; url: string; position: Position; token?: string }) {
   try {
-    const list: Row[] = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    list.unshift({ ref: r.ref, url: r.url, position: r.position });
+    const list: (Row & { token?: string })[] = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    list.unshift({ ref: r.ref, url: r.url, position: r.position, token: r.token });
     localStorage.setItem(KEY, JSON.stringify(list.slice(0, 50)));
   } catch {}
 }
@@ -61,7 +61,7 @@ export default function CallsTable({ mids }: { mids: Record<string, number> }) {
                     <td><span className="mcoin"><CoinIcon coin={p.c} size={18} /><b>{p.c}</b></span></td>
                     <td><span className={`side ${sideName(p.s)}`}>{sideName(p.s).toUpperCase()} {p.l}x</span></td>
                     <td className={`mono ${pct == null ? "" : pct >= 0 ? "up" : "down"}`}><b>{pct == null ? "…" : fmtPct(pct)}</b></td>
-                    <td><span className={`status ${status}`}><span className="dot" />{{ open: "Open", tp: "Target hit", sl: "Stopped", liq: "Liquidated" }[status] ?? status}</span></td>
+                    <td><span className={`status ${status}`}><span className="dot" />{STATUS_LABEL[status as keyof typeof STATUS_LABEL] ?? status}</span></td>
                     <td className="muted">{p.by ? <a className="bylink" href={`/u/${p.by}`} onClick={(e) => e.stopPropagation()}>@{p.by}</a> : "anon"}{p.src === "x" ? <span className="src x">X</span> : <span className="src web">web</span>}</td>
                     <td className="mono muted">{fmtAgo(now - p.ts)}</td>
                     <td className="mono">{fmtPrice(p.e)}</td>

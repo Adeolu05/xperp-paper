@@ -3,10 +3,10 @@ import Link from "next/link";
 import Nav from "@/components/Nav";
 import Avatar from "@/components/Avatar";
 import CoinIcon from "@/components/CoinIcon";
-import { computeStats, loadCalls, type CallRow } from "@/lib/profile";
+import { computeStats, loadCalls } from "@/lib/profile";
 import { isVerified } from "@/lib/stats";
 import { storeEnabled } from "@/lib/store";
-import { fmtAgo, fmtPct, fmtPrice, sideName } from "@/lib/position";
+import { fmtAgo, fmtPct, fmtPrice, sideName, STATUS_LABEL } from "@/lib/position";
 import { baseUrl } from "@/lib/url";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,6 @@ export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ handle: string }> };
 const clean = (h: string) => h.replace(/^@/, "").replace(/[^\w]/g, "").slice(0, 32).toLowerCase();
 const BOT = process.env.NEXT_PUBLIC_BOT_HANDLE ?? "xPerpBot";
-const STATUS: Record<CallRow["status"], string> = { open: "Open", tp: "Target hit", sl: "Stopped", liq: "Liquidated" };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const handle = clean((await params).handle);
@@ -96,7 +95,7 @@ export default async function Profile({ params }: Props) {
                         <td><Link href={`/p/${r.id}`} className="mcoin rowlink"><CoinIcon coin={r.position.c} size={18} /><b>{r.position.c}</b></Link></td>
                         <td><span className={`side ${sideName(r.position.s)}`}>{sideName(r.position.s).toUpperCase()} {r.position.l}x</span></td>
                         <td className={`num ${pctClass(r.pnlPct)}`}><b>{r.pnlPct == null ? "…" : fmtPct(r.pnlPct)}</b></td>
-                        <td><span className={`status ${r.status}`}><span className="dot" />{STATUS[r.status]}</span></td>
+                        <td><span className={`status ${r.status}`}><span className="dot" />{STATUS_LABEL[r.status]}</span></td>
                         <td>{isVerified(r) ? (r.position.ref ? <a className="src x" href={r.position.ref} target="_blank" rel="noreferrer">X</a> : <span className="src x">X</span>) : <span className="src web">web</span>}</td>
                         <td className="num muted">{fmtAgo(Date.now() - r.position.ts)}</td>
                         <td className="num">{fmtPrice(r.position.e)}</td>

@@ -4,7 +4,7 @@
 // a recent-calls feed and per-caller history.
 import "server-only";
 import crypto from "node:crypto";
-import type { Position } from "./position";
+import type { Position, Status } from "./position";
 
 const URL = process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -32,7 +32,7 @@ export interface Stored {
   tweetId?: string;
   replyId?: string;
   // Filled in once the outcome is final.
-  closed?: { status: "tp" | "sl" | "liq"; exitPrice: number; exitTime: number; pnlPct: number; notified?: boolean };
+  closed?: { status: Exclude<Status, "open">; exitPrice: number; exitTime: number; pnlPct: number; notified?: boolean; by?: "caller" | "bot" | "expiry" };
 }
 
 const alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";

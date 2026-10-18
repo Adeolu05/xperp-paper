@@ -48,7 +48,11 @@ export function pnlUsd(p: Pick<Position, "s" | "e" | "l" | "m">, price: number):
   return (p.m * pnlPct(p, price)) / 100;
 }
 
-export type Status = "open" | "tp" | "sl" | "liq";
+export type Status = "open" | "tp" | "sl" | "liq" | "closed";
+/** Calls with no target or stop can't run forever: after this they settle at the market. */
+export const EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
+/** One vocabulary for every surface. */
+export const STATUS_LABEL: Record<Status, string> = { open: "Open", tp: "Target hit", sl: "Stopped", liq: "Liquidated", closed: "Closed" };
 
 export interface Outcome {
   status: Status;
@@ -85,6 +89,8 @@ export function resolveOutcome(p: Position, candles: Candle[]): Outcome {
       if (c.h >= liq) return { status: "liq", exitPrice: liq, exitTime: c.t };
       if (p.t != null && c.l <= p.t) return { status: "tp", exitPrice: p.t, exitTime: c.t };
     }
+    // Nothing hit by the expiry: settle at the first candle past it.
+    if (c.t >= p.ts + EXPIRY_MS) return { status: "closed", exitPrice: c.o, exitTime: p.ts + EXPIRY_MS };
   }
   return { status: "open" };
 }

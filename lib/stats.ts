@@ -1,10 +1,10 @@
 // Pure profile statistics. No server imports, so it is unit-testable.
-import type { Position } from "./position";
+import type { Position, Status } from "./position";
 
 export interface CallRow {
   id: string;
   position: Position;
-  status: "open" | "tp" | "sl" | "liq";
+  status: Status;
   pnlPct: number | null; // live for open, final for closed
   markPrice: number | null; // current mark for open rows
   exitPrice: number | null;

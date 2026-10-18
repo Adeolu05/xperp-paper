@@ -75,7 +75,10 @@ async function pollMentions() {
     state.sinceId = t.id;
     if (state.handled.includes(t.id) || t.author_id === state.botId) continue;
     const handle = users.get(t.author_id!) ?? "someone";
-    await handleCall(t.id, handle, t.text).catch((e) => log("handle error", t.id, e?.message ?? e));
+    // Someone sharing a card link while mentioning us isn't a new call.
+    if (t.text.includes(new URL(BASE).host)) { log(`skip share from @${handle}`); }
+    else if (/\bclose\b/i.test(t.text) && !/\b(long|short|buy|sell)\b/i.test(t.text)) await handleClose(t.id, handle).catch((e) => log("close error", t.id, e?.message ?? e));
+    else await handleCall(t.id, handle, t.text).catch((e) => log("handle error", t.id, e?.message ?? e));
     state.handled.push(t.id);
     if (state.handled.length > 500) state.handled = state.handled.slice(-500);
     save();
@@ -118,6 +121,20 @@ async function handleCall(tweetId: string | null, handle: string, text: string) 
   log(`call from @${handle}: ${text.slice(0, 60)} → ${j.url ?? j.error}`);
 }
 
+// "@xPerpBot close" settles the caller's most recent open call at the current mark.
+async function handleClose(tweetId: string, handle: string) {
+  const feed = (await (await fetch(`${BASE}/api/feed?by=${encodeURIComponent(handle)}&open=1&n=5`)).json()) as { items: { id: string; position: { c: string; s: 1 | -1; l: number } }[] };
+  const it = feed.items?.[0];
+  if (!it) { await post(`@${handle} nothing open under your handle right now.`, tweetId); return; }
+  const r = await fetch(`${BASE}/api/positions/${it.id}/close`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` }, body: JSON.stringify({ by: handle }) });
+  const j = (await r.json()) as { outcome?: { status: string; exitPrice: number; pnlPct: number }; error?: string };
+  if (!r.ok || !j.outcome) { await post(`@${handle} couldn't close that: ${j.error ?? "try again"}`, tweetId); return; }
+  const o = j.outcome;
+  await post(`@${handle} closed ${it.position.s === 1 ? "long" : "short"} ${it.position.c} ${it.position.l}x at ${fmt(o.exitPrice)} (${o.pnlPct >= 0 ? "+" : ""}${o.pnlPct.toFixed(1)}%)\n${BASE}/p/${it.id}`, tweetId);
+  await fetch(`${BASE}/api/positions/${it.id}`, { method: "PATCH", headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` }, body: JSON.stringify({ notified: true }) }).catch(() => {});
+  log(`closed ${it.id} for @${handle}`);
+}
+
 async function checkOutcomes() {
   const r = await fetch(`${BASE}/api/feed?open=1`);
   const j = (await r.json()) as { enabled: boolean; items: { id: string; position: { src: string; by?: string; c: string; s: 1 | -1; l: number }; tweetId: string | null }[] };
@@ -127,7 +144,7 @@ async function checkOutcomes() {
     const o = (await (await fetch(`${BASE}/api/positions/${it.id}`)).json()) as { outcome: { status: string; exitPrice?: number }; pnlPct: number | null; notified: boolean };
     if (o.outcome.status === "open" || o.notified) continue;
     const p = it.position;
-    const word = { tp: "✅ TARGET HIT", sl: "🛑 STOPPED OUT", liq: "💀 LIQUIDATED" }[o.outcome.status] ?? o.outcome.status.toUpperCase();
+    const word = ({ tp: "✅ TARGET HIT", sl: "🛑 STOPPED OUT", liq: "💀 LIQUIDATED", closed: "⏹ CLOSED" } as Record<string, string>)[o.outcome.status] ?? o.outcome.status.toUpperCase();
     const text = `${word} — @${p.by} ${p.s === 1 ? "long" : "short"} ${p.c} ${p.l}x closed at ${fmt(o.outcome.exitPrice ?? 0)} (${o.pnlPct! >= 0 ? "+" : ""}${o.pnlPct!.toFixed(1)}%)\n${BASE}/p/${it.id}`;
     await post(text, it.tweetId);
     await fetch(`${BASE}/api/positions/${it.id}`, {

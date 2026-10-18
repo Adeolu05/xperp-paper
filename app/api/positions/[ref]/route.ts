@@ -12,11 +12,15 @@ export async function GET(_: Request, { params }: { params: Promise<{ ref: strin
   const { ref } = await params;
   const r = await resolveRef(ref);
   if (!r) return NextResponse.json({ error: "not found" }, { status: 404 });
-  const { outcome, price, pnlPct } = await computeOutcome(r.position);
+  let { outcome, price, pnlPct } = await computeOutcome(r.position);
 
-  // Persist a final outcome once, so the feed and bot don't recompute forever.
-  if (r.stored && outcome.status !== "open" && !r.stored.closed) {
-    r.stored.closed = { status: outcome.status, exitPrice: outcome.exitPrice as number, exitTime: outcome.exitTime as number, pnlPct: pnlPct as number };
+  if (r.stored?.closed) {
+    // Already settled (level hit, closed by the caller, or expired): that result stands.
+    outcome = { status: r.stored.closed.status, exitPrice: r.stored.closed.exitPrice, exitTime: r.stored.closed.exitTime };
+    pnlPct = r.stored.closed.pnlPct;
+  } else if (r.stored && outcome.status !== "open") {
+    // Persist a final outcome once, so the feed and bot don't recompute forever.
+    r.stored.closed = { status: outcome.status, exitPrice: outcome.exitPrice as number, exitTime: outcome.exitTime as number, pnlPct: pnlPct as number, by: outcome.status === "closed" ? "expiry" : undefined };
     await updatePosition(r.stored).catch(() => {});
   }
 

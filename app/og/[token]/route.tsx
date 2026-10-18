@@ -6,7 +6,7 @@ import { ImageResponse } from "next/og";
 import fs from "node:fs";
 import path from "node:path";
 import { getCandles, getMids } from "@/lib/hl";
-import { liqPrice, liveOutcome, normalizeTheme, pnlPct, pnlUsd, resolveOutcome, type Outcome } from "@/lib/position";
+import { liqPrice, liveOutcome, normalizeTheme, pnlPct, pnlUsd, resolveOutcome, STATUS_LABEL, type Outcome } from "@/lib/position";
 import { resolveRef } from "@/lib/resolve";
 import { badgeText, brandColor } from "@/lib/coin-icon";
 import { asciiChart, asciiField } from "@/lib/ascii";
@@ -64,7 +64,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   const ret$ = ref ? pnlUsd(p, ref) : 0;
   const win = ret >= 0;
   const liq = liqPrice(p);
-  const result = { tp: "Target hit", sl: "Stopped out", liq: "Liquidated", open: "" }[outcome.status];
+  const result = outcome.status === "open" ? "" : STATUS_LABEL[outcome.status];
 
   const logoBuf = read("public", "coins", `${p.c.toUpperCase()}.svg`);
   const logoSvg = logoBuf?.toString("utf8") ?? null;
