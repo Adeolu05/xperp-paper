@@ -55,17 +55,18 @@ export default async function Landing({ searchParams }: Props) {
       </section>
 
       <section className="how" aria-labelledby="how">
-        <div className="sechead"><h2 id="how">The life of a call</h2><span className="fine">An example. Yours runs on live prices.</span></div>
+        <div className="sechead"><div><span className="eyebrow">01 / How it works</span><h2 id="how">The life of a call</h2></div><span className="fine">An example. Yours runs on live prices.</span></div>
         <Lifecycle src={SRC} />
       </section>
 
       <section className="split">
         <div>
+          <span className="eyebrow">02 / Callers</span>
+          <h2>If you make calls</h2>
+          <p>Every call you've ever made, with its entry, its exit and its return, on one page nobody can edit. Win rate, average return, best and worst, current streak. Share <i>/u/yourhandle</i> instead of a screenshot.</p>
           <div className="viz viz-stats" aria-hidden="true">
             <div><span>Win rate</span><b>58%</b></div><div><span>Avg return</span><b className="up">+21.4%</b></div><div><span>Record</span><b>14W 10L</b></div><div><span>Streak</span><b className="up">3W</b></div>
           </div>
-          <h2>If you make calls</h2>
-          <p>Every call you've ever made, with its entry, its exit and its return, on one page nobody can edit. Win rate, average return, best and worst, current streak. Share <i>/u/yourhandle</i> instead of a screenshot.</p>
           <ul>
             <li>Entry taken from the market, not typed by you</li>
             <li>Leverage up to the market's own maximum</li>
@@ -74,13 +75,14 @@ export default async function Landing({ searchParams }: Props) {
           </ul>
         </div>
         <div>
+          <span className="eyebrow">03 / Followers</span>
+          <h2>If you follow them</h2>
+          <p>Before you copy anyone, look at the receipts. The <Link href="/leaders">leaderboard</Link> ranks callers on closed calls only, equal margin, so a lucky 100x doesn't hide ten stopped-out ones.</p>
           <div className="viz viz-board" aria-hidden="true">
             <div><i>1</i><span>@caller_one</span><b className="up">+412%</b><em>24 settled</em></div>
             <div><i>2</i><span>@caller_two</span><b className="up">+268%</b><em>17 settled</em></div>
             <div><i>3</i><span>@caller_three</span><b className="down">-34%</b><em>11 settled</em></div>
           </div>
-          <h2>If you follow them</h2>
-          <p>Before you copy anyone, look at the receipts. The <Link href="/leaders">leaderboard</Link> ranks callers on closed calls only, equal margin, so a lucky 100x doesn't hide ten stopped-out ones.</p>
           <ul>
             <li>Tail a call in one tap with your own margin</li>
             <li>Fade it if you think they're wrong</li>
@@ -91,10 +93,11 @@ export default async function Landing({ searchParams }: Props) {
       </section>
 
       <section className="rules" aria-labelledby="rules">
+        <div className="sechead"><div><span className="eyebrow">04 / The rules</span><h2 id="rules">Graded the same way, every time</h2></div><span className="fine">Printed once. Applies to every call, yours included.</span></div>
         <div className="receipt">
           <div className="rc-head">
             <span className="rc-brand">xPerp</span>
-            <h2 id="rules">The rules, in full</h2>
+            <strong className="rc-title">The rules, in full</strong>
             <span className="rc-sub">Every call is graded the same way.</span>
           </div>
           <dl>
@@ -116,6 +119,7 @@ export default async function Landing({ searchParams }: Props) {
       </section>
 
       <section className="next">
+        <span className="eyebrow">05 / Roadmap</span>
         <h2>What's next</h2>
         <p className="lede">Paper first, on purpose: the ranking has to mean something before money touches it. After that, Tail becomes a real order routed through a perp DEX with a small fee, and the callers with the most tailers earn a share. More card styles, and a smarter parser for messier tweets.</p>
         <div className="hero-cta">
