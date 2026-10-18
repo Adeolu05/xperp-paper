@@ -127,6 +127,9 @@ input[type=range] { width: 100%; accent-color: var(--fg); }
 
 /* ── Terminal: compose (left) + live preview (right) ── */
 .term { display: grid; gap: 14px; }
+/* Single-column grids get an explicit minmax(0, 1fr) track. An auto track measures a nested grid with
+   fr columns at its max-content width, which blew the trade page out to ~660px on phones. */
+.term, .compose, .callbox, .preview, .share, .profile-head, .rail, .land, .hero-card, .stage, .thread, .post, .card, .opened { grid-template-columns: minmax(0, 1fr); }
 .tgrid { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 28px; align-items: start; }
 .tgrid > * { min-width: 0; }
 @media (max-width: 980px) { .tgrid { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
