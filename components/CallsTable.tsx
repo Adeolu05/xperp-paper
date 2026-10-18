@@ -1,6 +1,7 @@
 "use client";
 // Recent calls (from the store, when enabled) and your own calls (this browser).
 import { useEffect, useState } from "react";
+import CoinIcon from "./CoinIcon";
 import { fmtAgo, fmtPct, fmtPrice, pnlPct, sideName, type Position } from "@/lib/position";
 
 interface Row { id?: string | null; ref: string; url: string; position: Position; closed?: { status: string; exitPrice: number; pnlPct: number } | null }
@@ -57,7 +58,7 @@ export default function CallsTable({ mids }: { mids: Record<string, number> }) {
                 const status = r.closed ? r.closed.status : "open";
                 return (
                   <tr key={r.ref} onClick={() => (window.location.href = r.url)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && (window.location.href = r.url)}>
-                    <td><b>{p.c}</b></td>
+                    <td><span className="mcoin"><CoinIcon coin={p.c} size={18} /><b>{p.c}</b></span></td>
                     <td><span className={`side ${sideName(p.s)}`}>{sideName(p.s).toUpperCase()} {p.l}x</span></td>
                     <td className="mono">{fmtPrice(p.e)}</td>
                     <td className="mono">{mark ? fmtPrice(mark) : "…"}</td>

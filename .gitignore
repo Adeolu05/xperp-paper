@@ -7,3 +7,4 @@ next-env.d.ts
 bot/.env
 bot/state.json
 bot/node_modules
+public/coins

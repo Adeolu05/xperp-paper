@@ -9,6 +9,7 @@ import {
   type Candle, type Outcome, type Position,
 } from "@/lib/position";
 import PriceChart from "./PriceChart";
+import CoinIcon from "./CoinIcon";
 
 const MIN = 60_000;
 const EMBED_BARS = 45; // ~45 minutes of 1m candles inside the X card
@@ -108,6 +109,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
       <header className="card-head">
         <div>
           <div className="pair">
+            <CoinIcon coin={p.c} size={embed ? 24 : 30} />
             <span className="coin">{p.c}</span>
             <span className={`side ${sideName(p.s)}`}>{sideName(p.s).toUpperCase()} {p.l}x</span>
             {p.tl && <span className="tailtag">tail</span>}

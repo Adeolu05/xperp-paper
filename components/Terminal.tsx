@@ -6,6 +6,7 @@ import { fetchCandles, fetchMarkets } from "@/lib/client";
 import { checkDraft, fmtPct, fmtPrice, liqPrice, pnlUsd, type Candle, type Side } from "@/lib/position";
 import { parseCall } from "@/lib/parse";
 import PriceChart from "./PriceChart";
+import CoinIcon from "./CoinIcon";
 import CallsTable, { rememberCall } from "./CallsTable";
 
 const TIMEFRAMES: [string, number][] = [["1m", 60], ["5m", 300], ["15m", 900], ["1h", 3600], ["4h", 14400], ["1d", 86400]];
@@ -136,6 +137,7 @@ export default function Terminal() {
       <header className="mstrip">
         <div className="mpick" ref={pickerRef}>
           <button type="button" className="mbtn" onClick={() => setPickerOpen((o) => !o)} aria-expanded={pickerOpen} aria-haspopup="listbox">
+            <CoinIcon coin={coin} size={26} />
             <span className="mname">{coin}-USD</span>
             <span className="mtag">PERP · {maxLev}x</span>
             <span className="chev">▾</span>
@@ -147,7 +149,7 @@ export default function Terminal() {
               <div className="mlist">
                 {filtered.map((m) => (
                   <button type="button" key={m.coin} role="option" aria-selected={m.coin === coin} className="mrow" onClick={() => { setCoin(m.coin); setPickerOpen(false); setSearch(""); }}>
-                    <span>{m.coin}</span>
+                    <span className="mcoin"><CoinIcon coin={m.coin} size={18} />{m.coin}</span>
                     <span className="mono">{fmtPrice(mids[m.coin] ?? m.mark)}</span>
                     <span className={`mono ${m.change24h >= 0 ? "up" : "down"}`}>{fmtPct(m.change24h * 100)}</span>
                     <span className="mono muted">{fmtBig(m.volume24h)}</span>

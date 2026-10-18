@@ -6,6 +6,19 @@ import { ImageResponse } from "next/og";
 import { getCandles, getMids } from "@/lib/hl";
 import { fmtPct, fmtPrice, liqPrice, pnlPct, pnlUsd, sideName } from "@/lib/position";
 import { resolveRef } from "@/lib/resolve";
+import { badgeColor, badgeText } from "@/lib/coin-icon";
+import fs from "node:fs";
+import path from "node:path";
+
+/** Coin logo as a data URI, or null (→ lettered badge). Logos are generated into public/coins at build. */
+function coinLogo(coin: string): string | null {
+  try {
+    const svg = fs.readFileSync(path.join(process.cwd(), "public", "coins", `${coin.toUpperCase()}.svg`));
+    return `data:image/svg+xml;base64,${svg.toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
 
 export const runtime = "nodejs";
 
@@ -33,6 +46,16 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
   const sideCol = long ? UP : DOWN;
   const pnlCol = pct == null ? MUTED : win ? UP : DOWN;
   const liq = liqPrice(p);
+  const logo = coinLogo(p.c);
+
+  // Logo on a white disc so dark marks stay visible on the green/red block.
+  const Logo = ({ size }: { size: number }) => (
+    <div style={{ width: size, height: size, borderRadius: size / 2, background: logo ? "#fff" : badgeColor(p.c), display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 6px 24px rgba(0,0,0,.25)" }}>
+      {logo
+        ? <img src={logo} width={Math.round(size * 0.78)} height={Math.round(size * 0.78)} alt="" />
+        : <span style={{ fontSize: Math.round(size * 0.38), fontWeight: 900, color: "#fff" }}>{badgeText(p.c)}</span>}
+    </div>
+  );
 
   // Sparkline geometry (right panel): 470×150 box
   const W = 470, H = 150;
@@ -63,7 +86,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
             <div style={{ fontSize: 20, fontWeight: 700, padding: "6px 14px", borderRadius: 999, background: "rgba(0,0,0,.28)" }}>{`${sideName(p.s).toUpperCase()} ${p.l}x`}</div>
           </div>
           <div style={{ display: "flex", flexDirection: "column" }}>
-            <span style={{ fontSize: 112, fontWeight: 900, letterSpacing: -6, lineHeight: 1 }}>{p.c}</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
+              <Logo size={108} />
+              <span style={{ fontSize: 112, fontWeight: 900, letterSpacing: -6, lineHeight: 1 }}>{p.c}</span>
+            </div>
             <span style={{ fontSize: 26, opacity: 0.9, marginTop: 6 }}>{`${p.by ? `@${p.by} · ` : ""}entry ${fmtPrice(p.e)}`}</span>
           </div>
           <div style={{ display: "flex", flexDirection: "column" }}>
@@ -76,7 +102,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
         {/* RIGHT: live chart + levels + buttons */}
         <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "40px 44px", background: PANEL }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <span style={{ fontSize: 34, fontWeight: 800, letterSpacing: -1 }}>{`${p.c} ${sideName(p.s)} ${p.l}x`}</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <Logo size={44} />
+              <span style={{ fontSize: 34, fontWeight: 800, letterSpacing: -1 }}>{`${p.c} ${sideName(p.s)} ${p.l}x`}</span>
+            </div>
             <span style={{ fontSize: 22, color: MUTED }}>{price ? `mark ${fmtPrice(price)} · since open` : "waiting for price"}</span>
           </div>
 
