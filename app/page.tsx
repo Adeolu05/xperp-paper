@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import Nav from "@/components/Nav";
-import PositionCard from "@/components/PositionCard";
-import DemoCard from "@/components/landing/DemoCard";
+import HeroDemo from "@/components/landing/HeroDemo";
+import LiveChips, { type ChipRow } from "@/components/landing/LiveChips";
+import Tape from "@/components/landing/Tape";
 import { getMany, listIds, storeEnabled } from "@/lib/store";
-import { fmtPrice, sideName } from "@/lib/position";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -20,19 +20,19 @@ export default async function Landing({ searchParams }: Props) {
   const q = await searchParams;
   if (q.tail || q.fade) redirect(`/trade?${q.tail ? `tail=${encodeURIComponent(String(q.tail))}` : `fade=${encodeURIComponent(String(q.fade))}`}`);
 
-  // Hero: the newest live call with a handle on it, or a demo card at today's price.
-  let live: { id: string; position: Parameters<typeof PositionCard>[0]["position"] } | null = null;
+  // Open calls from the board float around the hero with live PnL (newest first, handles preferred).
+  let chips: ChipRow[] = [];
   if (storeEnabled()) {
     try {
-      const recent = await getMany(await listIds("recent", 30));
-      const pick = recent.find((s) => !s.closed && s.position.by) ?? recent.find((s) => !s.closed) ?? null;
-      if (pick) live = { id: pick.id, position: pick.position };
+      const recent = (await getMany(await listIds("recent", 40))).filter((s) => !s.closed);
+      chips = [...recent.filter((s) => s.position.by), ...recent.filter((s) => !s.position.by)].slice(0, 4).map((s) => ({ id: s.id, position: s.position }));
     } catch {}
   }
 
   return (
     <main className="shell land">
       <Nav />
+      <Tape />
 
       <section className="hero">
         <div className="hero-copy">
@@ -50,10 +50,9 @@ export default async function Landing({ searchParams }: Props) {
           <p className="fine">No wallet, no money, no sign-up. The receipt is the point.</p>
         </div>
         <div className="hero-card">
-          {live
-            ? <PositionCard position={live.position} shareRef={live.id} />
-            : <DemoCard />}
-          <p className="fine center">{live ? <>Live right now: <Link href={`/p/${live.id}`}>{live.position.by ? `@${live.position.by}` : "someone"}'s {sideName(live.position.s)} on {live.position.c}</Link>, entered at {fmtPrice(live.position.e)}.</> : "A live preview at today's BTC price. Yours would carry your handle."}</p>
+          <HeroDemo />
+          <LiveChips rows={chips} />
+          <p className="fine center">Running at today's prices. {chips.length ? "The floating ones are real calls, open right now." : "Yours would carry your handle."}</p>
         </div>
       </section>
 

@@ -15,7 +15,7 @@ import { asciiField } from "@/lib/ascii";
 const MIN = 60_000;
 const EMBED_BARS = 45; // ~45 minutes of 1m candles inside the X card
 
-export interface Draft { candles: Candle[]; price: number | null }
+export interface Draft { candles: Candle[]; price: number | null; chartHeight?: number }
 
 /** `draft` turns the card into the live preview on the trade page: candles and price come from
  *  the parent, nothing is fetched, no actions. Everything else renders exactly as it will on X. */
@@ -127,7 +127,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
       </header>
 
       <div className="ident">
-        <span className="ident-logo"><CoinIcon coin={p.c} size={embed ? 34 : 64} /></span>
+        <span className="ident-logo"><CoinIcon coin={p.c} size={embed ? 34 : draft?.chartHeight ? 44 : 64} /></span>
         <div className="ident-text">
           <span className="coin">{p.c}</span>
           <span className="by">{p.by && <a className="bylink" href={`/u/${p.by}`} target={embed ? "_blank" : undefined} rel="noreferrer"><b>@{p.by}</b></a>} entry <span className="num">{fmtPrice(p.e)}</span>{!embed && <span className="muted"> · {opened}</span>}</span>
@@ -156,7 +156,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
           leverage={p.l}
           openTs={p.ts}
           exit={closed && outcome.exitPrice && outcome.exitTime ? { price: outcome.exitPrice, time: outcome.exitTime } : null}
-          height={embed ? undefined : draft ? 260 : 240}
+          height={embed ? undefined : draft ? draft.chartHeight ?? 260 : 240}
           mode="candles"
           zoom={embed || !!draft}
         />
