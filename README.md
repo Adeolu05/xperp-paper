@@ -97,7 +97,7 @@ Live prices come from one shared feed in the browser (`lib/live.ts`), in this or
 
 ## Card themes
 
-Each position carries its theme (`th`), chosen in the ticket and signed into the link, so the preview image, X embed and live page all render the same style: `glass` (dark, neon) or `paper` (cream, ASCII, papertrade-style). `NEXT_PUBLIC_CARD_THEME` sets the default for positions without one; `?theme=` on an `/og/` URL overrides for testing. Adding a theme = a CSS block scoped to `.card[data-theme="…"]` plus a branch in the OG route.
+Each position carries its theme (`th`), chosen in the ticket and signed into the link, so the preview image, X embed and live page all render the same style: `dark` (flat black; older links that say `glass` map to it) or `paper` (cream, ASCII, papertrade-style). `NEXT_PUBLIC_CARD_THEME` sets the default for positions without one; `?theme=` on an `/og/` URL overrides for testing. Adding a theme = a CSS block scoped to `.card[data-theme="…"]` plus a branch in the OG route.
 
 Server calls to Hyperliquid (`/api/mids`, `/api/markets`, `/api/candles`) are cached and coalesced per instance (`lib/cache.ts`), so a viral card costs one upstream request per few seconds instead of one per viewer. `HL_API_URL` / `NEXT_PUBLIC_HL_WS_URL` point at your own node if you ever need one.
 

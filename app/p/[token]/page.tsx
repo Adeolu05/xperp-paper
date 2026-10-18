@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import PositionCard from "@/components/PositionCard";
 import { fmtPrice, sideName } from "@/lib/position";
 import { resolveRef } from "@/lib/resolve";
+import { normalizeTheme } from "@/lib/position";
 import { baseUrl } from "@/lib/url";
 
 type Props = { params: Promise<{ token: string }> };
@@ -40,7 +41,7 @@ export default async function PositionPage({ params }: Props) {
   const url = `${base}/p/${token}`;
 
   return (
-    <main className="wrap themed" style={{ maxWidth: 680 }} data-theme={r.position.th ?? process.env.NEXT_PUBLIC_CARD_THEME ?? "glass"}>
+    <main className="wrap themed" style={{ maxWidth: 680 }} data-theme={normalizeTheme(r.position.th) ?? normalizeTheme(process.env.NEXT_PUBLIC_CARD_THEME) ?? "dark"}>
       <Nav />
       {!r.verified && <div className="unverified" style={{ marginBottom: 12 }}>This link's signature doesn't match. Its numbers may have been edited. Don't trust it.</div>}
       <PositionCard position={r.position} shareRef={token} />

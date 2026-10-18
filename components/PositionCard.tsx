@@ -6,7 +6,7 @@ import { fetchCandles as getCandles } from "@/lib/client";
 import { feedLabel, useLivePrices, useTween } from "@/lib/live";
 import {
   fmtAgo, fmtPct, fmtPrice, fmtUsd, liqPrice, liveOutcome, pnlPct, pnlUsd, resolveOutcome, sideName,
-  type Candle, type Outcome, type Position,
+  normalizeTheme, type Candle, type Outcome, type Position,
 } from "@/lib/position";
 import PriceChart from "./PriceChart";
 import CoinIcon from "./CoinIcon";
@@ -99,7 +99,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
 
   const win = (pct ?? 0) >= 0;
   const side = sideName(p.s);
-  const theme = p.th ?? (process.env.NEXT_PUBLIC_CARD_THEME === "paper" ? "paper" : "glass");
+  const theme = normalizeTheme(p.th) ?? normalizeTheme(process.env.NEXT_PUBLIC_CARD_THEME) ?? "dark";
   const [field, setField] = useState("");
   useEffect(() => { setField(theme === "paper" ? asciiField(embed ? 70 : 96, embed ? 26 : 60, p.ts % 1000, 1).join("\n") : ""); }, [theme, embed, p.ts]);
   const opened = new Date(p.ts).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });

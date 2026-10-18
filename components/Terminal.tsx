@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { MarketStat } from "@/lib/hl";
 import { feedLabel, useLivePrices, useTween } from "@/lib/live";
 import { fetchCandles, fetchMarkets } from "@/lib/client";
-import { checkDraft, fmtPct, fmtPrice, liqPrice, pnlUsd, THEMES, isTheme, type Candle, type CardTheme, type Side } from "@/lib/position";
+import { checkDraft, fmtPct, fmtPrice, liqPrice, pnlUsd, THEMES, normalizeTheme, type Candle, type CardTheme, type Side } from "@/lib/position";
 import { parseCall } from "@/lib/parse";
 import PriceChart from "./PriceChart";
 import CoinIcon from "./CoinIcon";
@@ -40,8 +40,8 @@ export default function Terminal() {
   const [copied, setCopied] = useState(false);
   const [feedKey, setFeedKey] = useState(0);
   const [tail, setTail] = useState<{ ref: string; by?: string; coin: string; fade: boolean } | null>(null);
-  const [theme, setTheme] = useState<CardTheme>("glass");
-  useEffect(() => { try { const t = localStorage.getItem("xperp:theme"); if (isTheme(t)) setTheme(t); } catch {} }, []);
+  const [theme, setTheme] = useState<CardTheme>("dark");
+  useEffect(() => { try { const t = normalizeTheme(localStorage.getItem("xperp:theme")); if (t) setTheme(t); } catch {} }, []);
   const pickTheme = (t: CardTheme) => { setTheme(t); try { localStorage.setItem("xperp:theme", t); } catch {} };
 
   // Tail mode: /?tail=<ref> copies that call's setup. /?fade=<ref> takes the other side:

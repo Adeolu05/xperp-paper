@@ -1,12 +1,14 @@
 // Shared position model + math. Safe to import on server and client.
 
 export type Side = 1 | -1; // 1 = long, -1 = short
-export type CardTheme = "glass" | "paper";
+export type CardTheme = "dark" | "paper";
 export const THEMES: { id: CardTheme; name: string; blurb: string }[] = [
-  { id: "glass", name: "Glass", blurb: "Dark, neon glow, live candles" },
+  { id: "dark", name: "Dark", blurb: "Flat black, live candles" },
   { id: "paper", name: "Paper", blurb: "Cream paper, ASCII chart" },
 ];
-export const isTheme = (v: unknown): v is CardTheme => v === "glass" || v === "paper";
+/** Accepts "glass" from links made before the flat redesign. */
+export const normalizeTheme = (v: unknown): CardTheme | undefined => (v === "paper" ? "paper" : v === "dark" || v === "glass" ? "dark" : undefined);
+export const isTheme = (v: unknown): v is CardTheme => normalizeTheme(v) !== undefined;
 
 export interface Position {
   v: 1;
