@@ -92,7 +92,7 @@ async function handleCall(tweetId: string | null, handle: string, text: string) 
   const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; position?: { c: string; s: 1 | -1; l: number; e: number; t: number | null; x: number | null }; liquidation?: number };
 
   let reply: string;
-  if (r.status === 401) { log("BOT_SECRET rejected by the web app — it must match Vercel's BOT_SECRET exactly."); }
+  if (r.status === 403) { log("BOT_SECRET rejected by the web app — it must match Vercel's BOT_SECRET exactly."); }
   if (!r.ok || !j.position) {
     reply = `@${handle} couldn't read that. ${j.error ?? ""}\nTry: "@${state.botHandle} long BTC 20x tp 90k sl 75k"`;
   } else {
