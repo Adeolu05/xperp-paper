@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node --experimental-strip-types index.ts",
     "dry": "node --experimental-strip-types index.ts --dry",
-    "auth": "node --experimental-strip-types auth.ts"
+    "auth": "node --experimental-strip-types auth.ts",
+    "try": "node --experimental-strip-types index.ts --try"
   },
   "dependencies": {
     "twitter-api-v2": "1.24.0"

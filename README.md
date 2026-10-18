@@ -52,7 +52,8 @@ Deploy to Vercel as-is. Set `POSITION_SECRET` and `NEXT_PUBLIC_BASE_URL` (your p
 ```bash
 cd bot && npm install
 cp .env.example .env     # X app keys (Read+Write, user context for @xPerpBot), XPERP_BASE_URL, BOT_SECRET
-npm run dry              # logs what it would post, posts nothing
+npm run try "long btc 50x tp 120k sl 100k"   # no X keys needed: opens via the API, prints the reply
+npm run dry              # real mentions, logs what it would post, posts nothing
 npm start                # live
 ```
 

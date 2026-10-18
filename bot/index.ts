@@ -19,12 +19,16 @@ loadEnv(path.join(here, ".env"));
 
 const BASE = (process.env.XPERP_BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const SECRET = must("BOT_SECRET");
-const DRY = process.env.DRY_RUN === "1" || process.argv.includes("--dry"); // --dry works on Windows too
+// `npm run try "long btc 50x tp 120k sl 100k"` — no X keys needed: sends the text to the
+// web app exactly like a mention would and prints the reply the bot would post.
+const TRY_AT = process.argv.indexOf("--try");
+const TRY = TRY_AT >= 0 ? process.argv.slice(TRY_AT + 1).join(" ").trim() : null;
+const DRY = TRY !== null || process.env.DRY_RUN === "1" || process.argv.includes("--dry"); // --dry works on Windows too
 const POLL = Number(process.env.POLL_SECONDS ?? 45) * 1000;
 const CHECK = Number(process.env.OUTCOME_CHECK_SECONDS ?? 120) * 1000;
 const STATE = path.join(here, "state.json");
 
-const x = new TwitterApi({
+const x = TRY !== null ? (null as unknown as TwitterApi) : new TwitterApi({
   appKey: must("X_API_KEY"),
   appSecret: must("X_API_SECRET"),
   accessToken: must("X_ACCESS_TOKEN"),
@@ -36,6 +40,13 @@ const state: State = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, "u
 const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 2));
 
 async function main() {
+  if (TRY !== null) {
+    if (!TRY) { console.error('Usage: npm run try "long btc 50x tp 120k sl 100k"'); process.exit(1); }
+    state.botHandle ??= "xPerpBot";
+    log(`TRY → ${BASE}`);
+    await handleCall(null, "you", TRY);
+    return;
+  }
   if (!state.botId) {
     const me = await x.v2.me();
     state.botId = me.data.id;
@@ -71,8 +82,8 @@ async function pollMentions() {
   }
 }
 
-async function handleCall(tweetId: string, handle: string, text: string) {
-  const tweetUrl = `https://x.com/${handle}/status/${tweetId}`;
+async function handleCall(tweetId: string | null, handle: string, text: string) {
+  const tweetUrl = tweetId ? `https://x.com/${handle}/status/${tweetId}` : undefined;
   const r = await fetch(`${BASE}/api/positions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
@@ -81,6 +92,7 @@ async function handleCall(tweetId: string, handle: string, text: string) {
   const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; position?: { c: string; s: 1 | -1; l: number; e: number; t: number | null; x: number | null }; liquidation?: number };
 
   let reply: string;
+  if (r.status === 401) { log("BOT_SECRET rejected by the web app — it must match Vercel's BOT_SECRET exactly."); }
   if (!r.ok || !j.position) {
     reply = `@${handle} couldn't read that. ${j.error ?? ""}\nTry: "@${state.botHandle} long BTC 20x tp 90k sl 75k"`;
   } else {
@@ -95,8 +107,8 @@ async function handleCall(tweetId: string, handle: string, text: string) {
     reply = lines.join("\n");
   }
 
-  const replyId = await post(reply, tweetId);
-  if (j.id && replyId) {
+  const replyId = tweetId ? await post(reply, tweetId) : (log("WOULD POST →", reply.replace(/\n/g, " | ")), null);
+  if (j.id && replyId && tweetId) {
     await fetch(`${BASE}/api/positions/${j.id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
