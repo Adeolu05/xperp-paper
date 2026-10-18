@@ -23,7 +23,7 @@ export default async function Leaders() {
       {!enabled && <div className="note warn" style={{ marginBottom: 12 }}>The leaderboard isn't switched on for this deployment yet.</div>}
       <section className="panel calls leaders">
         <div className="tabs"><button type="button" role="tab" aria-selected>Ranked <span className="count">{ranked.length}</span></button></div>
-        {ranked.length === 0 ? <div className="empty">Nobody has {MIN} closed calls yet. <Link href="/">Open a call</Link> with your handle on it and you're on the way.</div> : (
+        {ranked.length === 0 ? <div className="empty">Nobody has {MIN} closed calls yet. <Link href="/trade">Open a call</Link> with your handle on it and you're on the way.</div> : (
           <div className="tablewrap"><table>
             <thead><tr><th>#</th><th>Caller</th><th>Avg return</th><th>Win rate</th><th>Record</th><th>Total</th><th>Open</th><th>Avg lev</th><th>Streak</th></tr></thead>
             <tbody>

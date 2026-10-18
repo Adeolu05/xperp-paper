@@ -103,8 +103,8 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
   const statusClass = draft ? "preview" : outcome.status;
   const shownCandles = draft ? draft.candles : candles;
   const elapsed = (closed && outcome.exitTime ? outcome.exitTime : now) - p.ts;
-  const tailHref = `/?tail=${encodeURIComponent(shareRef ?? "")}`;
-  const fadeHref = `/?fade=${encodeURIComponent(shareRef ?? "")}`;
+  const tailHref = `/trade?tail=${encodeURIComponent(shareRef ?? "")}`;
+  const fadeHref = `/trade?fade=${encodeURIComponent(shareRef ?? "")}`;
   const other = sideName(p.s === 1 ? -1 : 1);
 
   const win = (pct ?? 0) >= 0;

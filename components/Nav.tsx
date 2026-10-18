@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useLivePrices } from "@/lib/live";
 import { fmtPrice } from "@/lib/position";
 
-const LINKS: [string, string][] = [["/", "Trade"], ["/leaders", "Leaders"]];
+const LINKS: [string, string][] = [["/trade", "Trade"], ["/leaders", "Leaders"]];
 
 export default function Nav({ right }: { right?: React.ReactNode }) {
   const path = usePathname();

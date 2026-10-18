@@ -49,7 +49,7 @@ export default async function PositionPage({ params }: Props) {
         <input readOnly value={url} aria-label="Share link" />
         <div className="actions">
           <a className="btn sm" href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}`} target="_blank" rel="noreferrer">Post on X</a>
-          <Link className="btn ghost sm" href="/">Open your own call</Link>
+          <Link className="btn ghost sm" href="/trade">Open your own call</Link>
         </div>
       </div>
     </main>

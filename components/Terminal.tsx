@@ -45,7 +45,7 @@ export default function Terminal() {
   useEffect(() => { try { const t = normalizeTheme(localStorage.getItem("xperp:theme")); if (t) setTheme(t); } catch {} }, []);
   const pickTheme = (t: CardTheme) => { setTheme(t); try { localStorage.setItem("xperp:theme", t); } catch {} };
 
-  // Tail mode: /?tail=<ref> copies that call's setup. /?fade=<ref> takes the other side:
+  // Tail mode: /trade?tail=<ref> copies that call's setup. /trade?fade=<ref> takes the other side:
   // opposite direction, with the caller's stop as your target and their target as your stop.
   useEffect(() => {
     const q0 = new URLSearchParams(window.location.search);
@@ -161,7 +161,7 @@ export default function Terminal() {
           {tail && (
             <div className="tailbanner">
               <span>{tail.fade ? "Fading" : "Tailing"} {tail.by ? `@${tail.by}'s` : "a"} {tail.coin} call. {tail.fade ? "Opposite side, their stop is your target." : "Same setup, your margin."}</span>
-              <button type="button" onClick={() => { setTail(null); history.replaceState(null, "", "/"); }} aria-label={tail.fade ? "Stop fading" : "Stop tailing"}>✕</button>
+              <button type="button" onClick={() => { setTail(null); history.replaceState(null, "", "/trade"); }} aria-label={tail.fade ? "Stop fading" : "Stop tailing"}>✕</button>
             </div>
           )}
 
