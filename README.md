@@ -85,9 +85,17 @@ The bot replies to the tweet with `url` (X renders the card) and echoes what it 
 
 The parser understands: `long|short|buy|sell`, `50x` / `x50`, `tp|target|take profit`, `sl|stop|stop loss`, amounts like `90k`, `$1.2m`, `0.15`, coins as `btc`, `$ETH`, `on sol`, `bitcoin`.
 
-## Price feed / RPC
+## Price feeds
 
-Hyperliquid's public API is free and keyless (`api.hyperliquid.xyz`, REST + websocket). To point at your own node or a dedicated provider, set `HL_API_URL` and `NEXT_PUBLIC_HL_WS_URL` in env. Nothing else changes.
+Live prices come from one shared feed in the browser (`lib/live.ts`), in this order:
+
+1. **Hyperliquid websocket** (`allMids`): per-viewer connection, sub-second ticks. Source of truth for entry, PnL and outcomes, so paper matches what a real tail on the venue would see.
+2. **Pyth Hermes stream** (SSE, ~400ms): comes up automatically if Hyperliquid doesn't deliver within 4s or drops. Free public endpoint; set `NEXT_PUBLIC_PYTH_HERMES_URL` / `PYTH_HERMES_URL` for a paid or dedicated one. Symbols map to Pyth feed ids via `/api/pyth-feeds` (cached 1h).
+3. **Polling** our own `/api/mids` every 3s as a last resort.
+
+Displayed prices glide between ticks (`useTween`), and the card label says which feed is live.
+
+Server calls to Hyperliquid (`/api/mids`, `/api/markets`, `/api/candles`) are cached and coalesced per instance (`lib/cache.ts`), so a viral card costs one upstream request per few seconds instead of one per viewer. `HL_API_URL` / `NEXT_PUBLIC_HL_WS_URL` point at your own node if you ever need one.
 
 ## Chart
 

@@ -1,7 +1,8 @@
 "use client";
 // The trading terminal: market strip, candlestick chart, order ticket, calls table.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { HL_WS, type MarketStat } from "@/lib/hl";
+import type { MarketStat } from "@/lib/hl";
+import { feedLabel, useLivePrices, useTween } from "@/lib/live";
 import { fetchCandles, fetchMarkets } from "@/lib/client";
 import { checkDraft, fmtPct, fmtPrice, liqPrice, pnlUsd, type Candle, type Side } from "@/lib/position";
 import { parseCall } from "@/lib/parse";
@@ -64,17 +65,9 @@ export default function Terminal() {
     const id = setInterval(load, 15_000);
     return () => clearInterval(id);
   }, []);
-  useEffect(() => {
-    let ws: WebSocket | null = null, poll: ReturnType<typeof setInterval> | null = null, closed = false;
-    const startPoll = () => { if (poll) return; const tick = () => fetchMarkets().then((m) => setMids(Object.fromEntries(m.map((x) => [x.coin, x.mark])))).catch(() => {}); tick(); poll = setInterval(tick, 3000); };
-    try {
-      ws = new WebSocket(HL_WS);
-      ws.onopen = () => ws!.send(JSON.stringify({ method: "subscribe", subscription: { type: "allMids" } }));
-      ws.onmessage = (ev) => { try { const m = JSON.parse(ev.data)?.data?.mids; if (m) setMids((prev) => { const next = { ...prev }; for (const k in m) if (!k.startsWith("@")) next[k] = Number(m[k]); return next; }); } catch {} };
-      ws.onerror = () => startPoll(); ws.onclose = () => { if (!closed) startPoll(); };
-    } catch { startPoll(); }
-    return () => { closed = true; ws?.close(); if (poll) clearInterval(poll); };
-  }, []);
+  // Live mids for the strip, picker and ticket from the shared feed.
+  const { prices: livePrices, feed } = useLivePrices(coin ? [coin, ...markets.slice(0, 40).map((m) => m.coin)] : []);
+  useEffect(() => { if (Object.keys(livePrices).length) setMids((prev) => ({ ...prev, ...livePrices })); }, [livePrices]);
 
   // Candles for the selected market + timeframe (≈150 bars), refreshed every 20s.
   useEffect(() => {
@@ -97,6 +90,7 @@ export default function Terminal() {
 
   const stat = markets.find((m) => m.coin === coin);
   const price = mids[coin] ?? stat?.mark ?? 0;
+  const shownPrice = useTween(price || null) ?? 0;
   const maxLev = stat?.maxLeverage ?? 50;
   useEffect(() => { if (lev > maxLev) setLev(maxLev); }, [maxLev, lev]);
 
@@ -165,7 +159,7 @@ export default function Terminal() {
             </div>
           )}
         </div>
-        <div className="mprice mono">{price ? fmtPrice(price) : "…"}</div>
+        <div className="mprice mono">{shownPrice ? fmtPrice(shownPrice) : "…"}</div>
         <dl className="mstats">
           <div><dt>24h change</dt><dd className={`mono ${(stat?.change24h ?? 0) >= 0 ? "up" : "down"}`}>{stat ? `${fmtPct(stat.change24h * 100)}` : "…"}</dd></div>
           <div><dt>24h volume</dt><dd className="mono">{stat ? fmtBig(stat.volume24h) : "…"}</dd></div>
@@ -181,7 +175,7 @@ export default function Terminal() {
             <div className="tfs" role="tablist" aria-label="Timeframe">
               {TIMEFRAMES.map(([k]) => <button key={k} type="button" role="tab" aria-selected={tf === k} className="tf" onClick={() => setTf(k)}>{k}</button>)}
             </div>
-            <span className="muted" style={{ fontSize: 12 }}>{coin} · Hyperliquid · your draft levels shown</span>
+            <span className="muted" style={{ fontSize: 12 }}>{coin} · {feedLabel(feed)} · your draft levels shown</span>
           </div>
           <div className="chartbox">
             <PriceChart candles={candles} live={price || null} levels={{ entry: price || 1, tp: draft.tp, sl: draft.sl, liq }} side={side} leverage={lev} mode="candles" zoom fill={false} />

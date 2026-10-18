@@ -2,8 +2,8 @@
 // Live position card. Used on the full page and inside the X embed.
 // Price over Hyperliquid's websocket; 1-minute candles that keep forming from the ticks.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { HL_WS } from "@/lib/hl";
-import { fetchCandles as getCandles, fetchMids as getMids } from "@/lib/client";
+import { fetchCandles as getCandles } from "@/lib/client";
+import { feedLabel, useLivePrices, useTween } from "@/lib/live";
 import {
   fmtAgo, fmtPct, fmtPrice, fmtUsd, liqPrice, liveOutcome, pnlPct, pnlUsd, resolveOutcome, sideName,
   type Candle, type Outcome, type Position,
@@ -19,7 +19,6 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
   const [flash, setFlash] = useState<"up" | "down" | "">("");
   const [outcome, setOutcome] = useState<Outcome>({ status: "open" });
   const [now, setNow] = useState(() => Date.now());
-  const [conn, setConn] = useState<"live" | "poll" | "off">("off");
   const [candles, setCandles] = useState<Candle[]>([]);
   const lastPrice = useRef<number | null>(null);
 
@@ -43,43 +42,36 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
     return () => { alive = false; clearInterval(id); };
   }, [p, embed]);
 
-  // 2) Live price: websocket, polling fallback. Each tick also shapes the forming candle.
+  // 2) Live price from the shared feed (Hyperliquid ws → Pyth → poll). Each tick shapes the forming candle.
+  const { prices, feed } = useLivePrices([p.c]);
+  const livePx = prices[p.c] ?? null;
   useEffect(() => {
-    let ws: WebSocket | null = null, poll: ReturnType<typeof setInterval> | null = null, closed = false;
-    const onTick = (px: number) => {
-      const prev = lastPrice.current;
-      lastPrice.current = px;
-      setPrice(px);
-      if (prev != null && px !== prev) { setFlash(px > prev ? "up" : "down"); setTimeout(() => setFlash(""), 350); }
-      setCandles((cs) => {
-        if (!cs.length) return cs;
-        const step = cs.length > 1 ? cs[1].t - cs[0].t : MIN;
-        const last = cs[cs.length - 1];
-        const bucket = Math.floor(Date.now() / step) * step;
-        if (bucket > last.t) {
-          const next = [...cs, { t: bucket, o: last.c, h: Math.max(last.c, px), l: Math.min(last.c, px), c: px }];
-          return embed ? next.slice(-EMBED_BARS) : next;
-        }
-        const upd = { ...last, c: px, h: Math.max(last.h, px), l: Math.min(last.l, px) };
-        return [...cs.slice(0, -1), upd];
-      });
-    };
-    const startPoll = () => {
-      if (poll) return;
-      setConn("poll");
-      const tick = () => getMids().then((m) => { if (m[p.c]) onTick(m[p.c]); }).catch(() => {});
-      tick(); poll = setInterval(tick, 3000);
-    };
-    try {
-      ws = new WebSocket(HL_WS);
-      ws.onopen = () => { ws!.send(JSON.stringify({ method: "subscribe", subscription: { type: "allMids" } })); setConn("live"); };
-      ws.onmessage = (ev) => { try { const mid = JSON.parse(ev.data)?.data?.mids?.[p.c]; if (mid) onTick(Number(mid)); } catch {} };
-      ws.onerror = () => startPoll();
-      ws.onclose = () => { if (!closed) startPoll(); };
-    } catch { startPoll(); }
+    if (livePx == null) return;
+    const px = livePx, prev = lastPrice.current;
+    lastPrice.current = px;
+    setPrice(px);
+    if (prev != null && px !== prev) { setFlash(px > prev ? "up" : "down"); const t = setTimeout(() => setFlash(""), 350); return () => clearTimeout(t); }
+  }, [livePx]);
+  useEffect(() => {
+    if (livePx == null) return;
+    const px = livePx;
+    setCandles((cs) => {
+      if (!cs.length) return cs;
+      const step = cs.length > 1 ? cs[1].t - cs[0].t : MIN;
+      const last = cs[cs.length - 1];
+      const bucket = Math.floor(Date.now() / step) * step;
+      if (bucket > last.t) {
+        const next = [...cs, { t: bucket, o: last.c, h: Math.max(last.c, px), l: Math.min(last.c, px), c: px }];
+        return embed ? next.slice(-EMBED_BARS) : next;
+      }
+      const upd = { ...last, c: px, h: Math.max(last.h, px), l: Math.min(last.l, px) };
+      return [...cs.slice(0, -1), upd];
+    });
+  }, [livePx, embed]);
+  useEffect(() => {
     const clock = setInterval(() => setNow(Date.now()), 1000);
-    return () => { closed = true; ws?.close(); if (poll) clearInterval(poll); clearInterval(clock); };
-  }, [p, embed]);
+    return () => clearInterval(clock);
+  }, []);
 
   // 3) Still open and the live price crosses a level → close immediately.
   useEffect(() => {
@@ -90,7 +82,8 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
 
   const liq = useMemo(() => liqPrice(p), [p]);
   const closed = outcome.status !== "open";
-  const refPrice = closed ? (outcome.exitPrice as number) : price;
+  const shownPrice = useTween(price);
+  const refPrice = closed ? (outcome.exitPrice as number) : shownPrice;
   const pct = refPrice != null ? pnlPct(p, refPrice) : null;
   const usd = refPrice != null ? pnlUsd(p, refPrice) : null;
 
@@ -167,7 +160,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         {shareRef && !closed && <a className={`act tail ${side}`} href={tailHref} target={embed ? "_blank" : undefined} rel="noreferrer"><Arrow up={p.s === 1} />Tail {side}</a>}
         {shareRef && !closed && <a className={`act fade ${other}`} href={fadeHref} target={embed ? "_blank" : undefined} rel="noreferrer">Fade {other}</a>}
         {embed && pageUrl && <a className="act ghost" href={pageUrl} target="_blank" rel="noreferrer"><CopyIcon />Open live card</a>}
-        {!embed && <span className="foot-note">{p.src === "x" && p.ref ? <a href={p.ref} target="_blank" rel="noreferrer">Called on X</a> : `Paper position · ${conn === "live" ? "live feed" : conn === "poll" ? "3s feed" : "connecting"}`}</span>}
+        {!embed && <span className="foot-note">{p.src === "x" && p.ref ? <a href={p.ref} target="_blank" rel="noreferrer">Called on X</a> : `Paper position · ${feedLabel(feed)}`}</span>}
       </footer>
     </article>
   );
