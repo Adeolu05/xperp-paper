@@ -1,0 +1,45 @@
+// Server-only: signs positions into link tokens so entry/TP/SL can't be edited.
+// Format: base64url(json) + "." + base64url(hmac-sha256)
+// Stateless on purpose: no database needed for v0. Swap for a DB id later
+// (keep the signature so old links still verify).
+import "server-only";
+import crypto from "node:crypto";
+import type { Position } from "./position";
+
+function secret(): string {
+  const s = process.env.POSITION_SECRET;
+  if (s) return s;
+  if (process.env.NODE_ENV === "production") {
+    console.warn("POSITION_SECRET is not set. Links are signed with a dev secret.");
+  }
+  return "dev-insecure-secret-change-me";
+}
+
+function mac(body: string): string {
+  return crypto.createHmac("sha256", secret()).update(body).digest("base64url").slice(0, 22);
+}
+
+export function signPosition(p: Position): string {
+  const body = Buffer.from(JSON.stringify(p)).toString("base64url");
+  return `${body}.${mac(body)}`;
+}
+
+export function readPosition(token: string): { position: Position; verified: boolean } | null {
+  const [body, sig] = decodeURIComponent(token).split(".");
+  if (!body) return null;
+  let position: Position;
+  try {
+    position = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (!position || position.v !== 1 || typeof position.e !== "number" || typeof position.c !== "string") return null;
+  const expected = mac(body);
+  const verified =
+    !!sig && sig.length === expected.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+  return { position, verified };
+}
+
+export function newNonce(): string {
+  return crypto.randomBytes(5).toString("base64url");
+}

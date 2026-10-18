@@ -1,0 +1,58 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import PositionCard from "@/components/PositionCard";
+import { fmtPrice, sideName } from "@/lib/position";
+import { readPosition } from "@/lib/token";
+import { baseUrl } from "@/lib/url";
+
+type Props = { params: Promise<{ token: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { token } = await params;
+  const r = readPosition(token);
+  if (!r) return { title: "Position not found" };
+  const p = r.position;
+  const base = await baseUrl();
+  const title = `${p.c} ${sideName(p.s)} ${p.l}x · entry ${fmtPrice(p.e)}`;
+  const description = `${p.by ? `@${p.by} · ` : ""}TP ${p.t ? fmtPrice(p.t) : "none"} · SL ${p.x ? fmtPrice(p.x) : "none"} · paper position, live PnL`;
+  return {
+    title,
+    description,
+    openGraph: { title, description, images: [`${base}/og/${token}`], url: `${base}/p/${token}` },
+    // X Player Card: the embed URL renders inside the post (desktop expands it in-feed).
+    twitter: {
+      card: "player",
+      title,
+      description,
+      images: [`${base}/og/${token}`],
+      players: [{ playerUrl: `${base}/embed/${token}`, streamUrl: `${base}/embed/${token}`, width: 480, height: 360 }],
+    },
+  };
+}
+
+export default async function PositionPage({ params }: Props) {
+  const { token } = await params;
+  const r = readPosition(token);
+  if (!r) notFound();
+  const base = await baseUrl();
+  const url = `${base}/p/${token}`;
+
+  return (
+    <main className="wrap" style={{ maxWidth: 640 }}>
+      <nav className="topbar">
+        <Link href="/" className="brand"><span className="brand-dot" />xPerp Paper</Link>
+        <Link href="/" className="badge" style={{ textDecoration: "none" }}>open your own</Link>
+      </nav>
+      {!r.verified && <div className="unverified" style={{ marginBottom: 12 }}>This link's signature doesn't match. Its numbers may have been edited. Don't trust it.</div>}
+      <PositionCard position={r.position} />
+      <div className="share" style={{ marginTop: 16 }}>
+        <input readOnly value={url} aria-label="Share link" />
+        <div className="actions">
+          <a className="btn" href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}`} target="_blank" rel="noreferrer">Post on X</a>
+          <Link className="btn ghost" href="/">Open your own</Link>
+        </div>
+      </div>
+    </main>
+  );
+}

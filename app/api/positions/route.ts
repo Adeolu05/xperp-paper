@@ -1,0 +1,84 @@
+// POST /api/positions — open a paper position and get its share link.
+// This is the endpoint the X bot calls later: send { text, by, src: "x", ref }.
+//
+// Body (either a structured order or free text):
+//   { coin: "BTC", side: "long", leverage: 50, margin: 100, tp: 90000, sl: 75000, by?: "coon" }
+//   { text: "Open 50x long on btc tp 90k sl 75k", by?: "coon", src?: "x", ref?: "<tweet url>" }
+import { NextResponse } from "next/server";
+import { getMids } from "@/lib/hl";
+import { parseCall } from "@/lib/parse";
+import { checkDraft, liqPrice, type Position, type Side } from "@/lib/position";
+import { newNonce, signPosition } from "@/lib/token";
+import { baseUrl } from "@/lib/url";
+
+export const dynamic = "force-dynamic";
+
+const num = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : NaN;
+};
+
+export async function POST(req: Request) {
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Send a JSON body." }, { status: 400 });
+  }
+
+  let coin: string, side: Side, leverage: number, tp: number | null, sl: number | null;
+  if (typeof body.text === "string") {
+    const parsed = parseCall(body.text);
+    if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 422 });
+    ({ coin, side, leverage, tp, sl } = parsed);
+  } else {
+    coin = String(body.coin ?? "").toUpperCase();
+    side = body.side === "short" || body.side === -1 ? -1 : 1;
+    leverage = Number(body.leverage ?? 1);
+    tp = num(body.tp);
+    sl = num(body.sl);
+    if (Number.isNaN(tp) || Number.isNaN(sl)) return NextResponse.json({ error: "TP and SL must be numbers." }, { status: 422 });
+  }
+  const margin = Number(body.margin ?? 100);
+
+  let mids: Record<string, number>;
+  try {
+    mids = await getMids();
+  } catch {
+    return NextResponse.json({ error: "Couldn't reach Hyperliquid for a price. Try again." }, { status: 502 });
+  }
+  const price = mids[coin];
+  if (!price) return NextResponse.json({ error: `${coin} isn't a Hyperliquid perp market.` }, { status: 422 });
+
+  const { errors, warnings } = checkDraft({ coin, side, leverage, margin, tp, sl }, price);
+  if (errors.length) return NextResponse.json({ error: errors[0], errors }, { status: 422 });
+
+  const by = typeof body.by === "string" ? body.by.replace(/[^\w]/g, "").slice(0, 32) || undefined : undefined;
+  const position: Position = {
+    v: 1,
+    c: coin,
+    s: side,
+    l: Math.round(leverage * 10) / 10,
+    m: Math.round(margin * 100) / 100,
+    e: price,
+    t: tp,
+    x: sl,
+    ts: Date.now(),
+    by,
+    src: body.src === "x" ? "x" : "web",
+    ref: typeof body.ref === "string" ? body.ref.slice(0, 200) : undefined,
+    n: newNonce(),
+  };
+
+  const token = signPosition(position);
+  const base = await baseUrl();
+  return NextResponse.json({
+    token,
+    url: `${base}/p/${token}`,
+    embedUrl: `${base}/embed/${token}`,
+    position,
+    liquidation: liqPrice(position),
+    warnings,
+  });
+}

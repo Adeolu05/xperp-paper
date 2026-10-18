@@ -1,0 +1,143 @@
+// Shared position model + math. Safe to import on server and client.
+
+export type Side = 1 | -1; // 1 = long, -1 = short
+
+export interface Position {
+  v: 1;
+  c: string; // coin, e.g. "BTC" (Hyperliquid perp symbol)
+  s: Side;
+  l: number; // leverage
+  m: number; // paper margin in USD
+  e: number; // entry price (taken from Hyperliquid at open time, server-side)
+  t: number | null; // take profit
+  x: number | null; // stop loss
+  ts: number; // open time (ms)
+  by?: string; // caller handle, e.g. "coon"
+  src: "web" | "x";
+  ref?: string; // tweet URL when opened from X
+  n: string; // nonce, makes every link unique
+}
+
+// Maintenance margin rate used for the liquidation estimate.
+// Real venues vary per market; this is a paper estimate.
+export const MMR = 0.005;
+
+export const sideName = (s: Side) => (s === 1 ? "long" : "short");
+
+export function liqPrice(p: Pick<Position, "s" | "e" | "l">): number {
+  return p.s === 1 ? p.e * (1 - 1 / p.l + MMR) : p.e * (1 + 1 / p.l - MMR);
+}
+
+/** Return on margin in %, floored at -100 (liquidated). */
+export function pnlPct(p: Pick<Position, "s" | "e" | "l">, price: number): number {
+  return Math.max(-100, ((p.s * (price - p.e)) / p.e) * p.l * 100);
+}
+
+export function pnlUsd(p: Pick<Position, "s" | "e" | "l" | "m">, price: number): number {
+  return (p.m * pnlPct(p, price)) / 100;
+}
+
+export type Status = "open" | "tp" | "sl" | "liq";
+
+export interface Outcome {
+  status: Status;
+  exitPrice?: number;
+  exitTime?: number;
+}
+
+export interface Candle {
+  t: number; // open time ms
+  h: number;
+  l: number;
+}
+
+/**
+ * Walk candles after the open time and find which level was touched first.
+ * When a stop and the target sit inside the same candle we assume the stop
+ * filled first (conservative, so callers can't farm wins from wicks).
+ */
+export function resolveOutcome(p: Position, candles: Candle[]): Outcome {
+  const liq = liqPrice(p);
+  // A stop beyond liquidation never fills: liquidation hits first.
+  const stopActive = p.x != null && (p.s === 1 ? p.x > liq : p.x < liq);
+
+  for (const c of candles) {
+    if (c.t < p.ts) continue;
+    if (p.s === 1) {
+      if (stopActive && c.l <= (p.x as number)) return { status: "sl", exitPrice: p.x as number, exitTime: c.t };
+      if (c.l <= liq) return { status: "liq", exitPrice: liq, exitTime: c.t };
+      if (p.t != null && c.h >= p.t) return { status: "tp", exitPrice: p.t, exitTime: c.t };
+    } else {
+      if (stopActive && c.h >= (p.x as number)) return { status: "sl", exitPrice: p.x as number, exitTime: c.t };
+      if (c.h >= liq) return { status: "liq", exitPrice: liq, exitTime: c.t };
+      if (p.t != null && c.l <= p.t) return { status: "tp", exitPrice: p.t, exitTime: c.t };
+    }
+  }
+  return { status: "open" };
+}
+
+/** Check a single live price against the levels (for instant updates between candle refreshes). */
+export function liveOutcome(p: Position, price: number): Outcome {
+  return resolveOutcome(p, [{ t: Date.now(), h: price, l: price }]);
+}
+
+export interface Draft {
+  coin: string;
+  side: Side;
+  leverage: number;
+  margin: number;
+  tp: number | null;
+  sl: number | null;
+}
+
+/** Validate a draft against the current price. Returns hard errors and soft warnings. */
+export function checkDraft(d: Draft, price: number) {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  if (!(d.leverage >= 1 && d.leverage <= 100)) errors.push("Leverage must be between 1x and 100x.");
+  if (!(d.margin > 0 && d.margin <= 1_000_000)) errors.push("Margin must be between $0 and $1,000,000.");
+  if (!(price > 0)) errors.push(`No live price for ${d.coin}.`);
+  if (errors.length) return { errors, warnings };
+
+  const long = d.side === 1;
+  if (d.tp != null && (long ? d.tp <= price : d.tp >= price))
+    errors.push(`Take profit must be ${long ? "above" : "below"} the entry (${fmtPrice(price)}).`);
+  if (d.sl != null && (long ? d.sl >= price : d.sl <= price))
+    errors.push(`Stop loss must be ${long ? "below" : "above"} the entry (${fmtPrice(price)}).`);
+
+  const liq = liqPrice({ s: d.side, e: price, l: d.leverage });
+  if (d.sl != null && (long ? d.sl <= liq : d.sl >= liq))
+    warnings.push(`Your stop (${fmtPrice(d.sl)}) is past the liquidation price (${fmtPrice(liq)}). You'd be liquidated first.`);
+  if (d.sl == null) warnings.push("No stop loss set.");
+  return { errors, warnings };
+}
+
+export function fmtPrice(n: number): string {
+  if (!Number.isFinite(n)) return "—";
+  const abs = Math.abs(n);
+  const opts: Intl.NumberFormatOptions =
+    abs >= 100 ? { maximumFractionDigits: 2, minimumFractionDigits: 2 }
+    : abs >= 1 ? { maximumFractionDigits: 4, minimumFractionDigits: 2 }
+    : { maximumSignificantDigits: 5 };
+  return n.toLocaleString("en-US", opts);
+}
+
+export function fmtUsd(n: number): string {
+  const sign = n < 0 ? "-" : n > 0 ? "+" : "";
+  return `${sign}$${Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`;
+}
+
+export function fmtPct(n: number): string {
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${n.toFixed(2)}%`;
+}
+
+export function fmtAgo(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return `${h}h ${m % 60}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}

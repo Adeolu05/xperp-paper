@@ -1,0 +1,15 @@
+// Browser-side data access. Goes through our own API so it works even where
+// the viewer's network can't reach Hyperliquid directly.
+import type { Candle } from "./position";
+
+export async function fetchMids(): Promise<Record<string, number>> {
+  const r = await fetch("/api/mids", { cache: "no-store" });
+  if (!r.ok) throw new Error("mids");
+  return r.json();
+}
+
+export async function fetchCandles(coin: string, start: number): Promise<Candle[]> {
+  const r = await fetch(`/api/candles?coin=${encodeURIComponent(coin)}&start=${start}`, { cache: "no-store" });
+  if (!r.ok) throw new Error("candles");
+  return r.json();
+}
