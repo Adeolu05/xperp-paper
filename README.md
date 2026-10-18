@@ -56,6 +56,8 @@ npm run dry              # logs what it would post, posts nothing
 npm start                # live
 ```
 
+**Posting as @xPerpBot from someone else's developer account:** only the app owner needs a (paid) developer account. Put the owner's API Key/Secret in `bot/.env`, run `npm run auth`, open the printed link logged in as @xPerpBot, authorize, paste the PIN — it prints the `X_ACCESS_TOKEN`/`X_ACCESS_SECRET` for @xPerpBot.
+
 Set the same `BOT_SECRET` in the web app's env. The bot polls mentions every `POLL_SECONDS`, opens a position per mention via the API (`src: "x"` is only accepted with the secret), replies with the card link, and replies again in-thread when TP/SL/liq hits (needs the store so it knows which positions came from X).
 
 X API cost on the current pay-per-use plan: ≈$0.005 per mention read, ≈$0.20 per reply that contains a link. Budget roughly $0.25 per call handled.
