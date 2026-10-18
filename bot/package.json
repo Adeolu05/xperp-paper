@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node --experimental-strip-types index.ts",
-    "dry": "DRY_RUN=1 node --experimental-strip-types index.ts",
+    "dry": "node --experimental-strip-types index.ts --dry",
     "auth": "node --experimental-strip-types auth.ts"
   },
   "dependencies": {

@@ -19,7 +19,7 @@ loadEnv(path.join(here, ".env"));
 
 const BASE = (process.env.XPERP_BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const SECRET = must("BOT_SECRET");
-const DRY = process.env.DRY_RUN === "1";
+const DRY = process.env.DRY_RUN === "1" || process.argv.includes("--dry"); // --dry works on Windows too
 const POLL = Number(process.env.POLL_SECONDS ?? 45) * 1000;
 const CHECK = Number(process.env.OUTCOME_CHECK_SECONDS ?? 120) * 1000;
 const STATE = path.join(here, "state.json");
