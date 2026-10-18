@@ -114,7 +114,7 @@ export default function Terminal() {
 
   // The tweet-style line parses as you type. Valid parts flow into the fields at once;
   // leverage only when it's actually written (the parser defaults to 1x otherwise).
-  const parsed = useMemo(() => (quick.trim() ? parseCall(quick) : null), [quick]);
+  const parsed = useMemo(() => (quick.trim() ? parseCall(quick, { markets: markets.map((m) => m.coin) }) : null), [quick, markets]);
   // Only fields whose parsed value actually changed are written, so editing the form by hand
   // isn't undone by the next keystroke in the text line.
   const lastApplied = useRef<{ coin?: string; side?: Side; lev?: number; tp?: number | null; sl?: number | null }>({});

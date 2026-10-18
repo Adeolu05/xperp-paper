@@ -105,6 +105,9 @@ async function handleCall(tweetId: string | null, handle: string, text: string) 
   let reply: string;
   if (r.status === 403) { log("BOT_SECRET rejected by the web app: it must match Vercel's BOT_SECRET exactly."); }
   if (!r.ok || !j.position) {
+    // Only explain ourselves to people who were trying to make a call. "@xPerpBot is this real?"
+    // gets no reply at all; replying to every mention would be spam, and each reply costs money.
+    if (!looksLikeCall(text)) { log(`ignored (not a call) from @${handle}: ${text.slice(0, 80)}`); return; }
     reply = `@${handle} couldn't read that. ${j.error ?? ""}\nTry: "@${state.botHandle} long BTC 20x tp 90k sl 75k"`;
   } else {
     const p = j.position;
@@ -173,6 +176,11 @@ async function post(text: string, inReplyTo: string): Promise<string | null> {
 function fmt(n: number) { return n >= 100 ? n.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : n.toLocaleString("en-US", { maximumSignificantDigits: 5 }); }
 function log(...a: unknown[]) { console.log(new Date().toISOString().slice(11, 19), ...a); }
 function must(k: string): string { const v = process.env[k]; if (!v) { console.error(`Missing env ${k} (see bot/.env.example)`); process.exit(1); } return v; }
+/** A mention that mentions a side, a leverage, a target/stop or a cashtag was probably a trade attempt. */
+function looksLikeCall(text: string): boolean {
+  return /\b(long|short|buy|sell)(ing|ed|s)?\b/i.test(text) || /\b\d+(\.\d+)?\s*x\b|\bx\s*\d+\b/i.test(text) || /\b(tp|sl|target|stop|lev|leverage)\b/i.test(text) || /\$[a-z]{2,}/i.test(text);
+}
+
 function loadEnv(file: string) {
   if (!fs.existsSync(file)) return;
   for (const line of fs.readFileSync(file, "utf8").split("\n")) {

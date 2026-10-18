@@ -7,6 +7,8 @@
 import { NextResponse } from "next/server";
 import { getMids, SOURCE_NAME } from "@/lib/prices";
 import { parseCall } from "@/lib/parse";
+import { cached } from "@/lib/cache";
+import { getMarketStats } from "@/lib/hl";
 import { checkDraft, normalizeTheme, liqPrice, type Position, type Side } from "@/lib/position";
 import { newNonce, signPosition } from "@/lib/token";
 import { baseUrl } from "@/lib/url";
@@ -30,7 +32,8 @@ export async function POST(req: Request) {
 
   let coin: string, side: Side, leverage: number, tp: number | null, sl: number | null;
   if (typeof body.text === "string") {
-    const parsed = parseCall(body.text);
+    const markets = await cached("markets", 10_000, getMarketStats).then((m) => m.map((x) => x.coin)).catch(() => undefined);
+    const parsed = parseCall(body.text, { markets });
     if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 422 });
     ({ coin, side, leverage, tp, sl } = parsed);
   } else {
