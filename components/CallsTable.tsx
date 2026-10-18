@@ -65,7 +65,7 @@ export default function CallsTable({ mids }: { mids: Record<string, number> }) {
                     <td className={`mono ${pct == null ? "" : pct >= 0 ? "up" : "down"}`}>{pct == null ? "…" : fmtPct(pct)}</td>
                     <td className="mono muted">{p.t ? fmtPrice(p.t) : "—"}</td>
                     <td className="mono muted">{p.x ? fmtPrice(p.x) : "—"}</td>
-                    <td className="muted">{p.by ? `@${p.by}` : "anon"}</td>
+                    <td className="muted">{p.by ? <a className="bylink" href={`/u/${p.by}`} onClick={(e) => e.stopPropagation()}>@{p.by}</a> : "anon"}</td>
                     <td className="mono muted">{fmtAgo(now - p.ts)}</td>
                     <td><span className={`status ${status}`}><span className="dot" />{{ open: "Open", tp: "Target", sl: "Stopped", liq: "Liq" }[status] ?? status}</span></td>
                   </tr>

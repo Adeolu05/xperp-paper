@@ -26,6 +26,10 @@ Deploy to Vercel as-is. Set `POSITION_SECRET` and `NEXT_PUBLIC_BASE_URL` (your p
 - **Bot** (`bot/`): `@xPerpBot` worker, see below.
 - **Store** (optional): Upstash Redis for short links (`/p/aB3xZ9k`), the public feed and per-caller history. Without it everything still works with long signed links.
 
+## Profiles and leaders
+
+`/u/<handle>` is a caller's record: win rate, average and total return over closed calls, open positions, best and worst call, streak, every call listed. Outcomes are settled on load and persisted. `/u/<handle>/og` is its preview image. `/leaders` ranks every caller by average return (then win rate); three closed calls to be ranked. Both need the store.
+
 ## Routes
 
 | Route | What it is |
@@ -40,6 +44,7 @@ Deploy to Vercel as-is. Set `POSITION_SECRET` and `NEXT_PUBLIC_BASE_URL` (your p
 | `PATCH /api/positions/:id` | Bot attaches tweet/reply ids, marks notified (`Authorization: Bearer BOT_SECRET`) |
 | `GET /api/feed?by=&n=&open=1` | Recent calls / a caller's calls / open positions (store) |
 | `GET /api/markets` | 24h stats for all perps |
+| `GET /api/profile/:handle` | Stats + calls for a caller (settles outcomes) |
 | `GET /api/mids`, `GET /api/candles` | Hyperliquid proxies used by the card |
 
 ## Running the bot

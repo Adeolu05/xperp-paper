@@ -50,7 +50,7 @@ export async function savePosition(token: string, position: Position): Promise<S
   await cmd("SET", `pos:${id}`, JSON.stringify(rec));
   await cmd("LPUSH", "recent", id);
   await cmd("LTRIM", "recent", 0, 199);
-  if (position.by) await cmd("LPUSH", `by:${position.by.toLowerCase()}`, id);
+  if (position.by) { await cmd("LPUSH", `by:${position.by.toLowerCase()}`, id); await cmd("SADD", "callers", position.by.toLowerCase()); }
   await cmd("SADD", "open", id);
   return rec;
 }
@@ -70,6 +70,11 @@ export async function updatePosition(rec: Stored): Promise<void> {
 export async function listIds(key: string, n = 50): Promise<string[]> {
   if (!storeEnabled()) return [];
   return cmd<string[]>("LRANGE", key, 0, n - 1);
+}
+
+export async function callers(): Promise<string[]> {
+  if (!storeEnabled()) return [];
+  return cmd<string[]>("SMEMBERS", "callers");
 }
 
 export async function openIds(): Promise<string[]> {

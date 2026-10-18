@@ -1,0 +1,101 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import Nav from "@/components/Nav";
+import CoinIcon from "@/components/CoinIcon";
+import { computeStats, loadCalls } from "@/lib/profile";
+import { storeEnabled } from "@/lib/store";
+import { fmtAgo, fmtPct, fmtPrice, sideName } from "@/lib/position";
+import { baseUrl } from "@/lib/url";
+
+export const dynamic = "force-dynamic";
+
+type Props = { params: Promise<{ handle: string }> };
+const clean = (h: string) => h.replace(/^@/, "").replace(/[^\w]/g, "").slice(0, 32).toLowerCase();
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const handle = clean((await params).handle);
+  const base = await baseUrl();
+  const title = `@${handle} on xPerp`;
+  const description = "Every call, with receipts. Win rate, average return, open positions.";
+  return {
+    title, description,
+    openGraph: { title, description, images: [`${base}/u/${handle}/og`], url: `${base}/u/${handle}` },
+    twitter: { card: "summary_large_image", title, description, images: [`${base}/u/${handle}/og`] },
+  };
+}
+
+const pctClass = (n: number | null) => (n == null ? "" : n >= 0 ? "up" : "down");
+
+export default async function Profile({ params }: Props) {
+  const handle = clean((await params).handle);
+  const enabled = storeEnabled();
+  const calls = enabled ? await loadCalls(handle) : [];
+  const s = computeStats(handle, calls);
+  const openRows = calls.filter((c) => c.status === "open");
+  const closedRows = calls.filter((c) => c.status !== "open");
+
+  return (
+    <main className="shell">
+      <Nav />
+      <header className="profile-head panel">
+        <div className="profile-id">
+          <div className="avatar">{handle.slice(0, 2).toUpperCase()}</div>
+          <div>
+            <h1 className="handle">@{handle}</h1>
+            <div className="muted" style={{ fontSize: 14 }}>
+              {s.calls === 0 ? "No calls yet." : <>{s.calls} call{s.calls === 1 ? "" : "s"} · first {s.firstCall ? fmtAgo(Date.now() - s.firstCall) : "—"} ago · {s.longs} long / {s.shorts} short{s.favouriteCoin ? <> · mostly {s.favouriteCoin}</> : null}</>}
+            </div>
+          </div>
+        </div>
+        <dl className="profile-stats">
+          <div><dt>Win rate</dt><dd className={`num ${s.winRate == null ? "" : s.winRate >= 0.5 ? "up" : "down"}`}>{s.winRate == null ? "—" : `${Math.round(s.winRate * 100)}%`}</dd><small>{s.wins}W · {s.losses}L</small></div>
+          <div><dt>Avg return</dt><dd className={`num ${pctClass(s.avgReturn)}`}>{s.avgReturn == null ? "—" : fmtPct(s.avgReturn)}</dd><small>per closed call</small></div>
+          <div><dt>Total</dt><dd className={`num ${pctClass(s.totalReturn)}`}>{s.totalReturn == null ? "—" : fmtPct(s.totalReturn)}</dd><small>sum of closed, equal margin</small></div>
+          <div><dt>Open</dt><dd className="num">{s.open}</dd><small>live right now</small></div>
+          <div><dt>Avg leverage</dt><dd className="num">{s.avgLeverage == null ? "—" : `${s.avgLeverage.toFixed(0)}x`}</dd><small>{s.streak ? `${s.streak.n} ${s.streak.kind}${s.streak.n === 1 ? "" : s.streak.kind === "win" ? "s" : "es"} in a row` : "no closed calls"}</small></div>
+        </dl>
+      </header>
+
+      {!enabled && <div className="note warn" style={{ marginTop: 12 }}>Profiles need the store (Upstash env vars) to be configured.</div>}
+
+      {(s.best || s.worst) && (
+        <div className="bw">
+          {s.best && <Link href={`/p/${s.best.id}`} className="panel bwcard"><span className="k">Best call</span><span className={`v num ${pctClass(s.best.pnlPct)}`}>{fmtPct(s.best.pnlPct as number)}</span><span className="muted">{s.best.position.c} {sideName(s.best.position.s)} {s.best.position.l}x · entry {fmtPrice(s.best.position.e)}</span></Link>}
+          {s.worst && s.worst.id !== s.best?.id && <Link href={`/p/${s.worst.id}`} className="panel bwcard"><span className="k">Worst call</span><span className={`v num ${pctClass(s.worst.pnlPct)}`}>{fmtPct(s.worst.pnlPct as number)}</span><span className="muted">{s.worst.position.c} {sideName(s.worst.position.s)} {s.worst.position.l}x · entry {fmtPrice(s.worst.position.e)}</span></Link>}
+        </div>
+      )}
+
+      {[["Open positions", openRows], ["Closed calls", closedRows]].map(([title, rows]) => (
+        <section key={title as string} className="panel calls" style={{ marginTop: 12 }}>
+          <div className="tabs"><button type="button" role="tab" aria-selected>{title as string} <span className="count">{(rows as typeof calls).length}</span></button></div>
+          {(rows as typeof calls).length === 0
+            ? <div className="muted" style={{ padding: "12px 4px" }}>{title === "Open positions" ? "Nothing open." : "Nothing closed yet."}</div>
+            : (
+              <div className="tablewrap">
+                <table>
+                  <thead><tr><th>Market</th><th>Side</th><th>Entry</th><th>{title === "Open positions" ? "Live" : "Exit"}</th><th>PnL</th><th>TP</th><th>SL</th><th>Opened</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {(rows as typeof calls).map((r) => (
+                      <tr key={r.id}>
+                        <td><Link href={`/p/${r.id}`} className="mcoin rowlink"><CoinIcon coin={r.position.c} size={18} /><b>{r.position.c}</b></Link></td>
+                        <td><span className={`side ${sideName(r.position.s)}`}>{sideName(r.position.s).toUpperCase()} {r.position.l}x</span></td>
+                        <td className="num">{fmtPrice(r.position.e)}</td>
+                        <td className="num">{r.exitPrice ? fmtPrice(r.exitPrice) : "live"}</td>
+                        <td className={`num ${pctClass(r.pnlPct)}`}>{r.pnlPct == null ? "…" : fmtPct(r.pnlPct)}</td>
+                        <td className="num muted">{r.position.t ? fmtPrice(r.position.t) : "—"}</td>
+                        <td className="num muted">{r.position.x ? fmtPrice(r.position.x) : "—"}</td>
+                        <td className="num muted">{fmtAgo(Date.now() - r.position.ts)} ago</td>
+                        <td><span className={`status ${r.status}`}><span className="dot" />{{ open: "Open", tp: "Target", sl: "Stopped", liq: "Liq" }[r.status]}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+        </section>
+      ))}
+
+      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Paper positions. Entries are Hyperliquid prices at the moment of the call; outcomes use Hyperliquid 1-minute candles. Stops win ties with targets in the same candle.</p>
+    </main>
+  );
+}
