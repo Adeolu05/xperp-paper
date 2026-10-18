@@ -109,16 +109,18 @@ export default function PositionCard({ position: p, embed = false, pageUrl }: { 
         </div>
       </div>
 
-      <PriceChart
-        candles={candles}
-        live={closed ? null : price}
-        levels={{ entry: p.e, tp: p.t, sl: p.x, liq }}
-        side={p.s}
-        leverage={p.l}
-        openTs={p.ts}
-        exit={closed && outcome.exitPrice && outcome.exitTime ? { price: outcome.exitPrice, time: outcome.exitTime } : null}
-        height={embed ? 104 : 200}
-      />
+      <div className="chart-row">
+        <PriceChart
+          candles={candles}
+          live={closed ? null : price}
+          levels={{ entry: p.e, tp: p.t, sl: p.x, liq }}
+          side={p.s}
+          leverage={p.l}
+          openTs={p.ts}
+          exit={closed && outcome.exitPrice && outcome.exitTime ? { price: outcome.exitPrice, time: outcome.exitTime } : null}
+          height={embed ? undefined : 200}
+        />
+      </div>
 
       <div className="levels">
         <div className="bar"><div className="marker" style={{ left: `${markerPct}%` }} /></div>

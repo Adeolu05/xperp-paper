@@ -10,7 +10,7 @@ export default async function Embed({ params }: { params: Promise<{ token: strin
   if (!r || !r.verified) notFound();
   const base = await baseUrl();
   return (
-    <div style={{ minHeight: "100%", display: "grid" }}>
+    <div style={{ height: "100%" }}>
       <PositionCard position={r.position} embed pageUrl={`${base}/p/${token}`} />
     </div>
   );

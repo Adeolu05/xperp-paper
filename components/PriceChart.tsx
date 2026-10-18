@@ -16,7 +16,7 @@ interface Props {
   leverage: number;
   openTs?: number; // draws a marker where the position opened
   exit?: { price: number; time: number } | null;
-  height?: number;
+  height?: number; // omit to fill the parent (parent needs a real height)
 }
 
 /** Short axis label: 86,471 / 2,412.1 / 0.0795 */
@@ -31,14 +31,14 @@ function cssVar(name: string, fallback: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-export default function PriceChart({ candles, live, levels, side, leverage, openTs, exit, height = 180 }: Props) {
+export default function PriceChart({ candles, live, levels, side, leverage, openTs, exit, height }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return;
     const draw = () => {
-      const W = cv.clientWidth, H = height;
+      const W = cv.clientWidth, H = cv.clientHeight || height || 160;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       cv.width = W * dpr; cv.height = H * dpr;
       const g = cv.getContext("2d");
@@ -138,5 +138,5 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
     return () => ro.disconnect();
   }, [candles, live, levels, side, leverage, openTs, exit, height]);
 
-  return <canvas ref={ref} className="chart" style={{ width: "100%", height, display: "block" }} aria-label="Price chart with entry, take profit, stop loss and liquidation levels" />;
+  return <canvas ref={ref} className="chart" style={{ width: "100%", height: height ?? "100%", display: "block" }} aria-label="Price chart with entry, take profit, stop loss and liquidation levels" />;
 }
