@@ -115,7 +115,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
   const theme = normalizeTheme(p.th) ?? normalizeTheme(process.env.NEXT_PUBLIC_CARD_THEME) ?? "dark";
   const [field, setField] = useState("");
   useEffect(() => { setField(theme === "paper" ? asciiField(embed ? 70 : 96, embed ? 26 : 60, p.ts % 1000, 1).join("\n") : ""); }, [theme, embed, p.ts]);
-  const opened = new Date(p.ts).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  const opened = new Date(p.ts).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
   return (
     <article className={`card ${toneClass} ${side}${embed ? " embed" : ""}${draft ? " draft" : ""}`} data-theme={theme} aria-live={draft ? undefined : "polite"}>

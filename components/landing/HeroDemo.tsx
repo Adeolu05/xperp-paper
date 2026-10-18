@@ -10,6 +10,7 @@ import { fmtPrice, liqPrice, pnlPct, type Candle, type Position, type Side } fro
 import PositionCard from "../PositionCard";
 
 const BOT = process.env.NEXT_PUBLIC_BOT_HANDLE ?? "xPerpBot";
+const HOST = (process.env.NEXT_PUBLIC_BASE_URL ?? "https://xperp-paper.vercel.app").replace(/^https?:\/\//, "").replace(/\/$/, "");
 const EXAMPLES: { coin: string; side: Side; lev: number; by: string }[] = [
   { coin: "BTC", side: 1, lev: 20, by: "you" },
   { coin: "ETH", side: -1, lev: 10, by: "you" },
@@ -137,7 +138,7 @@ export default function HeroDemo() {
               <p className="tw">
                 @{pos.by} paper {pos.s === 1 ? "LONG" : "SHORT"} {pos.c} {pos.l}x · entry {fmtPrice(pos.e)}<br />
                 TP {pos.t ? fmtPrice(pos.t) : "none"} · SL {pos.x ? fmtPrice(pos.x) : "none"} · liq {fmtPrice(liq)}<br />
-                <span className="link">xperp-paper.vercel.app/p/…</span>
+                <span className="link">{HOST}/p/…</span>
               </p>
             </div>
           </div>

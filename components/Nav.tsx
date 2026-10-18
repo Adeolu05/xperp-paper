@@ -17,11 +17,11 @@ export default function Nav({ right }: { right?: React.ReactNode }) {
         {LINKS.map(([href, label]) => (
           <Link key={href} href={href} className="navlink" aria-current={path === href ? "page" : undefined}>{label}</Link>
         ))}
-        <a href="https://github.com/Adeolu05/xperp-paper#hooking-up-the-bot-step-2" className="navlink" target="_blank" rel="noreferrer">Bot</a>
+        <Link href="/#syntax" className="navlink">Bot</Link>
       </div>
       <div className="navr">
         {right}
-        <span className="live" title="Live Hyperliquid price"><span className="dot" />BTC {btc ? <b>{fmtPrice(btc)}</b> : <span className="muted">…</span>}</span>
+        <Link href="/trade" className="live" title="Live Hyperliquid price — open a call"><span className="dot" />BTC {btc ? <b>{fmtPrice(btc)}</b> : <span className="muted">…</span>}</Link>
       </div>
     </nav>
   );

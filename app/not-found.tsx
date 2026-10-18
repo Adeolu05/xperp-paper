@@ -1,11 +1,13 @@
 import Link from "next/link";
+import Nav from "@/components/Nav";
 
 export default function NotFound() {
   return (
-    <main className="wrap" style={{ maxWidth: 520 }}>
-      <h1>No position here.</h1>
+    <main className="shell" style={{ maxWidth: 720 }}>
+      <Nav />
+      <h1>No call here.</h1>
       <p className="lede">The link is broken or was edited. Position links are signed, so a changed number stops the link working.</p>
-      <Link className="btn" href="/trade">Open a position</Link>
+      <Link className="btn" href="/trade">Open a call</Link>
     </main>
   );
 }

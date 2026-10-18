@@ -37,11 +37,11 @@ export default async function Landing({ searchParams }: Props) {
       <section className="hero">
         <div className="hero-copy">
           <p className="kicker">Paper perps, posted on X</p>
-          <h1>Call it in a tweet.<br />Let the chart grade you.</h1>
+          <h1>Call it in a tweet. Let the chart grade you.</h1>
           <p className="lede">
             Tweet <b>@xPerpBot long BTC 20x tp 90k sl 75k</b>. It opens a paper position at the live Hyperliquid price
-            and replies with a card that keeps moving inside the post: PnL, target, stop, liquidation, and a Tail button
-            for everyone reading. When your target or stop hits, it replies again with the result.
+            and replies with a card that stays live inside the post, with a Tail button for everyone reading. When your
+            target or stop hits, it replies again with the result.
           </p>
           <div className="hero-cta">
             <Link className="btn" href="/trade">Open a call</Link>
@@ -112,8 +112,11 @@ export default async function Landing({ searchParams }: Props) {
           <div><dt>Entry</dt><dd>The mid price at the second the call is opened. Never editable.</dd></div>
           <div><dt>Liquidation</dt><dd>Entry moved against you by 1 ÷ leverage, less a 0.5% buffer. A 20x long is gone at about −4.5%.</dd></div>
           <div><dt>Settlement</dt><dd>1-minute candles. High touches target, you win; low touches stop, you lose. Same candle, stop wins. A stop set beyond liquidation never fills; the liquidation does.</dd></div>
+          <div><dt>Closing early</dt><dd>You can close at the market any time: reply <i>@xPerpBot close</i>, or use the button on your card. The result counts like any other.</dd></div>
+          <div><dt>Expiry</dt><dd>A call with nothing left to hit settles at the market after 7 days, so nothing stays open forever.</dd></div>
           <div><dt>Return</dt><dd>Percent of margin, so 20x and a 5% move is +100%. Capped at −100%.</dd></div>
           <div><dt>Fees and funding</dt><dd>None. It's paper. We'll say so loudly when that changes.</dd></div>
+          <div><dt>Verified calls</dt><dd>A call tweeted at the bot is tied to a real X handle. A call opened on the site carries whatever handle was typed, is marked “via web”, and never ranks.</dd></div>
         </dl>
       </section>
 
@@ -133,7 +136,7 @@ export default async function Landing({ searchParams }: Props) {
         <h2>What's next</h2>
         <p className="lede">Paper first, on purpose: the ranking has to mean something before money touches it. After that, Tail becomes a real order routed through a perp DEX with a small fee, and the callers with the most tailers earn a share. More card styles, and a smarter parser for messier tweets.</p>
         <div className="hero-cta">
-          <Link className="btn" href="/trade">Open your first call</Link>
+          <Link className="btn" href="/trade">Open a call</Link>
           <a className="btn ghost" href="https://x.com/intent/tweet?text=%40xPerpBot%20long%20BTC%2020x%20tp%2090k%20sl%2075k" target="_blank" rel="noreferrer">Tweet one instead</a>
         </div>
       </section>

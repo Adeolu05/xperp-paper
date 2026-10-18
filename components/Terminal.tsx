@@ -231,12 +231,12 @@ export default function Terminal() {
 
           <div className="row2">
             <div className="field">
-              <div className="lblrow"><label htmlFor="tp">Take profit</label>{tpUsd != null && <span className="num up">+${tpUsd.toFixed(0)}</span>}</div>
+              <div className="lblrow"><label htmlFor="tp">Target</label>{tpUsd != null && <span className="num up">+${tpUsd.toFixed(0)}</span>}</div>
               <input id="tp" inputMode="decimal" placeholder="price" value={tp} onChange={(e) => setTp(e.target.value)} />
               <div className="presets">{[25, 50, 100].map((p) => <button key={p} type="button" onClick={() => setTpPct(p)}>+{p}%</button>)}</div>
             </div>
             <div className="field">
-              <div className="lblrow"><label htmlFor="sl">Stop loss</label>{slUsd != null && <span className="num down">-${Math.abs(slUsd).toFixed(0)}</span>}</div>
+              <div className="lblrow"><label htmlFor="sl">Stop</label>{slUsd != null && <span className="num down">-${Math.abs(slUsd).toFixed(0)}</span>}</div>
               <input id="sl" inputMode="decimal" placeholder="price" value={sl} onChange={(e) => setSl(e.target.value)} />
               <div className="presets">{[10, 25, 50].map((p) => <button key={p} type="button" onClick={() => setSlPct(p)}>-{p}%</button>)}</div>
             </div>
@@ -319,7 +319,7 @@ export default function Terminal() {
       <CallsTable key={feedKey} mids={mids} />
 
       <div className="stickybar">
-        <div className="sum"><b>{coin} {sideWord} {lev}x</b><span>liq {liq ? fmtPrice(liq) : "…"}{draft.tp ? ` · tp ${fmtPrice(draft.tp)}` : ""}{draft.sl ? ` · sl ${fmtPrice(draft.sl)}` : ""}</span></div>
+        <div className="sum"><b>{coin} {sideWord} {lev}x</b><span>entry {price ? fmtPrice(price) : "…"} · liq {liq ? fmtPrice(liq) : "…"}{draft.tp ? ` · target ${fmtPrice(draft.tp)}` : ""}{draft.sl ? ` · stop ${fmtPrice(draft.sl)}` : ""}</span></div>
         {openBtn("sticky")}
       </div>
     </div>

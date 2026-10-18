@@ -44,7 +44,7 @@ export default function CallsTable({ mids }: { mids: Record<string, number> }) {
         <button type="button" role="tab" aria-selected={tab === "recent"} onClick={() => setTab("recent")}>Recent calls</button>
         <button type="button" role="tab" aria-selected={tab === "mine"} onClick={() => setTab("mine")}>Your calls <span className="count">{mine.length}</span></button>
       </div>
-      {tab === "recent" && !enabled && <div className="empty">The public feed isn't switched on for this deployment yet. Calls you open here are kept in this browser under “Your calls”.</div>}
+      {tab === "recent" && !enabled && <div className="empty">No public board yet. Calls you open here are kept in this browser under “Your calls”.</div>}
       {rows.length === 0 && (tab === "mine" || enabled) && <div className="empty">{tab === "mine" ? "Nothing yet. Open a call above and it lands here, with its link." : recent === null ? "Loading…" : "No calls yet. Yours would be the first on the board."}</div>}
       {rows.length > 0 && (
         <div className="tablewrap">
