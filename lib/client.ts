@@ -8,8 +8,15 @@ export async function fetchMids(): Promise<Record<string, number>> {
   return r.json();
 }
 
-export async function fetchCandles(coin: string, start: number): Promise<Candle[]> {
-  const r = await fetch(`/api/candles?coin=${encodeURIComponent(coin)}&start=${start}`, { cache: "no-store" });
+export async function fetchCandles(coin: string, start: number, interval?: string): Promise<Candle[]> {
+  const r = await fetch(`/api/candles?coin=${encodeURIComponent(coin)}&start=${start}${interval ? `&interval=${interval}` : ""}`, { cache: "no-store" });
   if (!r.ok) throw new Error("candles");
+  return r.json();
+}
+
+import type { MarketStat } from "./hl";
+export async function fetchMarkets(): Promise<MarketStat[]> {
+  const r = await fetch("/api/markets", { cache: "no-store" });
+  if (!r.ok) throw new Error("markets");
   return r.json();
 }

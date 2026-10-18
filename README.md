@@ -17,6 +17,15 @@ Deploy to Vercel as-is. Set `POSITION_SECRET` and `NEXT_PUBLIC_BASE_URL` (your p
 
 `MOCK_PRICES=1` serves fixed prices for offline dev. Never set it in production.
 
+## What's in it
+
+- **Terminal** (`/`): market strip with real 24h change, volume, open interest and funding from Hyperliquid; searchable market picker (every HL perp); candlestick chart with 1m–1d timeframes and your draft TP/SL/liq drawn live; order ticket with leverage/margin presets, TP/SL % helpers, est. PnL at each level and risk/reward; recent-calls and your-calls tables.
+- **Card** (`/p/:ref`): live 1-minute candles that keep forming from websocket ticks, PnL flash, levels bar, **Tail** button.
+- **Embed** (`/embed/:ref`): the same card sized for X's player frame (zoomed candles, far levels pinned to the edges).
+- **Tail**: `/?tail=<ref>` opens the terminal pre-filled with that call's market, side, leverage, TP and SL. The new position carries `tl` (tail of). Paper today; the same button becomes real-money copy via Hyperliquid Builder Codes later.
+- **Bot** (`bot/`): `@xPerpBot` worker, see below.
+- **Store** (optional): Upstash Redis for short links (`/p/aB3xZ9k`), the public feed and per-caller history. Without it everything still works with long signed links.
+
 ## Routes
 
 | Route | What it is |
@@ -27,11 +36,26 @@ Deploy to Vercel as-is. Set `POSITION_SECRET` and `NEXT_PUBLIC_BASE_URL` (your p
 | `/og/:token` | 1200×630 preview image with PnL at render time (mobile X shows this) |
 | `POST /api/positions` | Open a position, get its link. **This is the bot's endpoint** |
 | `POST /api/parse` | Dry-run the tweet parser |
+| `GET /api/positions/:ref` | Position + current outcome (bot polls this) |
+| `PATCH /api/positions/:id` | Bot attaches tweet/reply ids, marks notified (`Authorization: Bearer BOT_SECRET`) |
+| `GET /api/feed?by=&n=&open=1` | Recent calls / a caller's calls / open positions (store) |
+| `GET /api/markets` | 24h stats for all perps |
 | `GET /api/mids`, `GET /api/candles` | Hyperliquid proxies used by the card |
 
-## Hooking up the bot (step 2)
+## Running the bot
 
-When `@xPerpBot` sees a mention, POST the tweet text:
+```bash
+cd bot && npm install
+cp .env.example .env     # X app keys (Read+Write, user context for @xPerpBot), XPERP_BASE_URL, BOT_SECRET
+npm run dry              # logs what it would post, posts nothing
+npm start                # live
+```
+
+Set the same `BOT_SECRET` in the web app's env. The bot polls mentions every `POLL_SECONDS`, opens a position per mention via the API (`src: "x"` is only accepted with the secret), replies with the card link, and replies again in-thread when TP/SL/liq hits (needs the store so it knows which positions came from X).
+
+X API cost on the current pay-per-use plan: ≈$0.005 per mention read, ≈$0.20 per reply that contains a link. Budget roughly $0.25 per call handled.
+
+Under the hood the bot POSTs the tweet text:
 
 ```bash
 curl -X POST https://YOUR-HOST/api/positions \

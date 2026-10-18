@@ -11,7 +11,7 @@ export default async function Embed({ params }: { params: Promise<{ token: strin
   const base = await baseUrl();
   return (
     <div style={{ height: "100%" }}>
-      <PositionCard position={r.position} embed pageUrl={`${base}/p/${token}`} />
+      <PositionCard position={r.position} embed pageUrl={`${base}/p/${token}`} shareRef={token} />
     </div>
   );
 }

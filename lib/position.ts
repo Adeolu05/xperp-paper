@@ -15,6 +15,7 @@ export interface Position {
   by?: string; // caller handle, e.g. "coon"
   src: "web" | "x";
   ref?: string; // tweet URL when opened from X
+  tl?: string; // id/token of the position this one tails (copy-trade)
   n: string; // nonce, makes every link unique
 }
 

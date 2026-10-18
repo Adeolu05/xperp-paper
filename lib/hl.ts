@@ -56,8 +56,10 @@ export function pickInterval(ageMs: number): [string, number] {
   return INTERVALS[INTERVALS.length - 1];
 }
 
-export async function getCandles(coin: string, startTime: number, endTime = Date.now()): Promise<Candle[]> {
-  const [interval] = pickInterval(endTime - startTime);
+export const INTERVAL_MS: Record<string, number> = Object.fromEntries(INTERVALS);
+
+export async function getCandles(coin: string, startTime: number, endTime = Date.now(), interval?: string): Promise<Candle[]> {
+  if (!interval || !INTERVAL_MS[interval]) [interval] = pickInterval(endTime - startTime);
   const raw = await info<{ t: number; o: string; h: string; l: string; c: string }[]>({
     type: "candleSnapshot",
     req: { coin, interval, startTime, endTime },
@@ -66,3 +68,30 @@ export async function getCandles(coin: string, startTime: number, endTime = Date
 }
 
 export const MARKETS = ["BTC", "ETH", "SOL", "HYPE", "XRP", "DOGE", "SUI", "BNB"];
+
+export interface MarketStat {
+  coin: string;
+  mark: number;
+  prevDay: number;
+  change24h: number; // fraction
+  volume24h: number; // USD notional
+  openInterest: number; // USD
+  funding: number; // hourly rate, fraction
+  maxLeverage: number;
+}
+
+/** 24h stats for every perp market, from metaAndAssetCtxs. */
+export async function getMarketStats(): Promise<MarketStat[]> {
+  if (MOCK) {
+    return Object.entries(MOCK_MIDS).map(([coin, px]) => ({ coin, mark: Number(px), prevDay: Number(px) * 0.985, change24h: 0.0152, volume24h: 1.2e9, openInterest: 8.4e8, funding: 0.0000125, maxLeverage: coin === "BTC" ? 40 : 20 }));
+  }
+  const [meta, ctxs] = await info<[{ universe: { name: string; maxLeverage: number; isDelisted?: boolean }[] }, { markPx: string; prevDayPx: string; dayNtlVlm: string; openInterest: string; funding: string }[]]>({ type: "metaAndAssetCtxs" });
+  const out: MarketStat[] = [];
+  meta.universe.forEach((u, i) => {
+    const c = ctxs[i];
+    if (!c || u.isDelisted) return;
+    const mark = Number(c.markPx), prev = Number(c.prevDayPx);
+    out.push({ coin: u.name, mark, prevDay: prev, change24h: prev ? (mark - prev) / prev : 0, volume24h: Number(c.dayNtlVlm), openInterest: Number(c.openInterest) * mark, funding: Number(c.funding), maxLeverage: u.maxLeverage });
+  });
+  return out.sort((a, b) => b.volume24h - a.volume24h);
+}

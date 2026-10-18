@@ -45,7 +45,7 @@ export default async function PositionPage({ params }: Props) {
         <Link href="/" className="badge" style={{ textDecoration: "none" }}>open your own</Link>
       </nav>
       {!r.verified && <div className="unverified" style={{ marginBottom: 12 }}>This link's signature doesn't match. Its numbers may have been edited. Don't trust it.</div>}
-      <PositionCard position={r.position} />
+      <PositionCard position={r.position} shareRef={token} />
       <div className="share" style={{ marginTop: 16 }}>
         <input readOnly value={url} aria-label="Share link" />
         <div className="actions">

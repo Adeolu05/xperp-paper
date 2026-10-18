@@ -73,6 +73,7 @@ export async function POST(req: Request) {
     by,
     src: body.src === "x" ? "x" : "web",
     ref: typeof body.ref === "string" ? body.ref.slice(0, 200) : undefined,
+    tl: typeof body.tail === "string" && body.tail.length <= 400 ? body.tail : undefined,
     n: newNonce(),
   };
 

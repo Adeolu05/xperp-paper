@@ -17,6 +17,8 @@ interface Props {
   openTs?: number; // draws a marker where the position opened
   exit?: { price: number; time: number } | null;
   height?: number; // omit to fill the parent (parent needs a real height)
+  mode?: "line" | "candles"; // candles for the trading terminal, line for compact cards
+  zoom?: boolean; // fit the range to the price action only; far levels are pinned to the edges
 }
 
 /** Short axis label: 86,471 / 2,412.1 / 0.0795 */
@@ -31,7 +33,7 @@ function cssVar(name: string, fallback: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-export default function PriceChart({ candles, live, levels, side, leverage, openTs, exit, height }: Props) {
+export default function PriceChart({ candles, live, levels, side, leverage, openTs, exit, height, mode = "line", zoom = false }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -65,12 +67,20 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
 
       // Price range covers data + all levels, with breathing room.
       const lv = [levels.entry, levels.liq, levels.tp, levels.sl].filter((v): v is number => v != null && v > 0);
-      let lo = Math.min(...pts.map((d) => d.p), ...lv), hi = Math.max(...pts.map((d) => d.p), ...lv);
-      // Don't let a far-away level flatten the price action completely: cap the range at ±4× the data range.
-      const dLo = Math.min(...pts.map((d) => d.p)), dHi = Math.max(...pts.map((d) => d.p));
+      const dataVals = mode === "candles" ? [...candles.flatMap((c) => [c.h, c.l]), ...pts.map((d) => d.p)] : pts.map((d) => d.p);
+      const dLo = Math.min(...dataVals), dHi = Math.max(...dataVals);
       const dR = Math.max(dHi - dLo, levels.entry * 0.002);
-      lo = Math.max(lo, dLo - dR * 4); hi = Math.min(hi, dHi + dR * 4);
-      const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+      let lo: number, hi: number;
+      if (zoom) {
+        // Zoomed: price action fills the box; include the entry if it's close.
+        lo = dLo; hi = dHi;
+        if (Math.abs(levels.entry - (dLo + dHi) / 2) < dR * 1.5) { lo = Math.min(lo, levels.entry); hi = Math.max(hi, levels.entry); }
+      } else {
+        lo = Math.min(...dataVals, ...lv); hi = Math.max(...dataVals, ...lv);
+        // Don't let a far-away level flatten the price action completely: cap the range at ±4× the data range.
+        lo = Math.max(lo, dLo - dR * 4); hi = Math.min(hi, dHi + dR * 4);
+      }
+      const pad = (hi - lo) * (zoom ? 0.14 : 0.08); lo -= pad; hi += pad;
 
       const X = (t: number) => x0 + ((t - t0) / (t1 - t0)) * (x1 - x0);
       const Y = (p: number) => y1 - ((p - lo) / (hi - lo)) * (y1 - y0);
@@ -94,14 +104,16 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
       const path = () => { g.beginPath(); g.moveTo(X(pts[0].t), Y(pts[0].p)); for (const d of pts) g.lineTo(X(d.t), Y(d.p)); };
       g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, Math.max(0, yE - y0)); g.clip();
       path(); g.lineTo(X(t1), yE); g.lineTo(X(t0), yE); g.closePath();
-      g.fillStyle = (side === 1 ? up : down) + "33"; g.fill(); g.restore();
+      g.fillStyle = (side === 1 ? up : down) + (mode === "candles" ? "14" : "33"); g.fill(); g.restore();
       g.save(); g.beginPath(); g.rect(x0, yE, x1 - x0, Math.max(0, y1 - yE)); g.clip();
       path(); g.lineTo(X(t1), yE); g.lineTo(X(t0), yE); g.closePath();
-      g.fillStyle = (side === 1 ? down : up) + "33"; g.fill(); g.restore();
+      g.fillStyle = (side === 1 ? down : up) + (mode === "candles" ? "14" : "33"); g.fill(); g.restore();
 
       // Level lines
+      const pinned: { label: string; color: string; above: boolean }[] = [];
       const hline = (p: number | null, color: string, label: string, dash: number[]) => {
-        if (p == null || p < lo || p > hi) return;
+        if (p == null) return;
+        if (p < lo || p > hi) { pinned.push({ label: `${label} ${axisPrice(p)}`, color, above: p > hi }); return; }
         const y = Y(p);
         g.setLineDash(dash); g.strokeStyle = color; g.lineWidth = 1;
         g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.setLineDash([]);
@@ -112,9 +124,32 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
       hline(levels.sl, down, "SL", [4, 4]);
       hline(levels.liq, down, "LIQ", [2, 3]);
       hline(levels.entry, fg, "ENTRY", [6, 3]);
+      // Levels outside the zoomed range: small pinned tags at the top/bottom edge
+      let ta = 0, tb = 0;
+      for (const t of pinned) {
+        g.font = mono; g.textBaseline = "middle"; g.textAlign = "right";
+        const w = g.measureText(t.label).width + 12, y = t.above ? y0 + 9 + ta * 16 : y1 - 9 - tb * 16;
+        g.fillStyle = cssVar("--panel", "#161a24"); g.fillRect(x1 - w, y - 8, w, 16);
+        g.strokeStyle = t.color; g.lineWidth = 1; g.strokeRect(x1 - w + 0.5, y - 7.5, w - 1, 15);
+        g.fillStyle = t.color; g.fillText(`${t.above ? "▲" : "▼"} ${t.label}`, x1 - 6, y);
+        if (t.above) ta++; else tb++;
+      }
 
-      // Price line
-      g.strokeStyle = fg; g.lineWidth = 1.6; g.lineJoin = "round"; path(); g.stroke();
+      if (mode === "candles" && candles.length > 1) {
+        // Candlesticks over the fill
+        const step = (x1 - x0) / Math.max(1, (t1 - t0) / Math.max(1, candles[1].t - candles[0].t));
+        const bw = Math.max(1, Math.min(9, step * 0.7));
+        for (const c of candles) {
+          const x = X(c.t), col = c.c >= c.o ? up : down;
+          g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1;
+          g.beginPath(); g.moveTo(x, Y(c.h)); g.lineTo(x, Y(c.l)); g.stroke();
+          const top = Y(Math.max(c.o, c.c)), bot = Y(Math.min(c.o, c.c));
+          g.fillRect(x - bw / 2, top, bw, Math.max(1, bot - top));
+        }
+      } else {
+        // Price line
+        g.strokeStyle = fg; g.lineWidth = 1.6; g.lineJoin = "round"; path(); g.stroke();
+      }
 
       // Open marker
       if (openTs != null && openTs >= t0 && openTs <= t1) {
@@ -136,7 +171,7 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
     const ro = new ResizeObserver(draw);
     ro.observe(cv);
     return () => ro.disconnect();
-  }, [candles, live, levels, side, leverage, openTs, exit, height]);
+  }, [candles, live, levels, side, leverage, openTs, exit, height, mode, zoom]);
 
   return <canvas ref={ref} className="chart" style={{ width: "100%", height: height ?? "100%", display: "block" }} aria-label="Price chart with entry, take profit, stop loss and liquidation levels" />;
 }
