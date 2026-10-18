@@ -51,6 +51,8 @@ export default function Terminal() {
   // opposite direction, with the caller's stop as your target and their target as your stop.
   useEffect(() => {
     const q0 = new URLSearchParams(window.location.search);
+    const pre = q0.get("q"); // from the landing page's "try it" box
+    if (pre) setQuick(pre.slice(0, 200));
     const fade = q0.has("fade");
     const ref = q0.get("tail") ?? q0.get("fade");
     if (!ref) return;
