@@ -133,7 +133,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
       </header>
 
       <div className="ident">
-        <span className="ident-logo"><CoinIcon coin={p.c} size={embed ? 34 : draft?.chartHeight ? 44 : 64} /></span>
+        <span className="ident-logo"><CoinIcon coin={p.c} size={embed ? 34 : draft?.chartHeight ? 34 : 64} /></span>
         <div className="ident-text">
           {draft ? <span className="coin">{p.c}</span> : <h1 className="coin">{p.c}</h1>}
           <span className="by">{p.by && <a className="bylink" href={`/u/${p.by}`} target={embed ? "_blank" : undefined} rel="noreferrer"><b>@{p.by}</b></a>} entry <span className="num">{fmtPrice(p.e)}</span>{!embed && <span className="muted"> · {opened}</span>}</span>

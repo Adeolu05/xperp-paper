@@ -535,8 +535,8 @@ body:has(.themed[data-theme="paper"]) { background: #efe7d6; background-image: n
 .land { display: grid; gap: 60px; }
 .land .nav { margin-bottom: 0; }
 .kicker { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: 48px; align-items: start; }
-.hero-copy { padding-top: 24px; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 430px); gap: 56px; align-items: center; }
+.hero-copy { padding-top: 0; }
 .hero h1 { font-size: clamp(36px, 5.2vw, 64px); letter-spacing: -0.045em; line-height: .98; margin-bottom: 18px; }
 .hero .lede { font-size: 16px; max-width: 52ch; margin-bottom: 22px; }
 .hero .lede b { color: var(--fg); font-weight: 600; }
@@ -561,14 +561,25 @@ body:has(.themed[data-theme="paper"]) { background: #efe7d6; background-image: n
 @media (prefers-reduced-motion: reduce) { .tape { overflow-x: auto; mask-image: none; -webkit-mask-image: none; } .tape-track { animation: none; } }
 
 /* Hero stage: the tweet → reply → card loop, with a wash that follows the card's PnL */
-.stage { position: relative; display: grid; gap: 10px; min-height: 600px; align-content: start; isolation: isolate; }
-.stage .card { padding: 16px; gap: 10px; }
-.stage .ident .coin { font-size: 40px; }
-.stage .pnlbox { padding: 10px 14px 12px; }
-.stage .pnl-row .big { font-size: 46px; }
-.stage .pnl-row .arrow { font-size: 22px; }
+.stage { position: relative; display: grid; gap: 8px; min-height: 520px; align-content: start; isolation: isolate; }
+.stage .card { padding: 13px 14px; gap: 8px; border-radius: 16px; }
+.stage .card-head .side, .stage .card-head .status, .stage .card-head .src { padding: 2px 8px; font-size: 11px; }
+.stage .brandmark { font-size: 13px; }
+.stage .ident { gap: 10px; }
+.stage .ident .coin { font-size: 30px; }
+.stage .ident .by { font-size: 12px; margin-top: 2px; }
+.stage .pnlbox { padding: 8px 12px 10px; }
+.stage .pnl-label { font-size: 12px; }
+.stage .pnl-row .big { font-size: 36px; }
+.stage .pnl-row .arrow { font-size: 18px; }
+.stage .pnlbox .sub { font-size: 12px; margin-top: 2px; }
+.stage .chart-row { padding: 4px 4px 2px; }
+.stage .levelrow { padding: 7px 2px; }
+.stage .levelrow .k { font-size: 11px; }
 .stage .progress, .stage .foot-note, .stage .card-actions { display: none; }
-.stage .levelrow .v { font-size: 14px; }
+.stage .levelrow .v { font-size: 13px; white-space: nowrap; overflow-wrap: normal; }
+.stage .levelrow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stage .levelrow > div:nth-child(4) { display: none; }
 .stage::before { content: ""; position: absolute; inset: -60px -40px; z-index: -1; border-radius: 50%; filter: blur(60px); opacity: 0; transition: opacity 1.2s, background-color 1.2s; background-color: var(--up); }
 .stage[data-tone="win"]::before { opacity: .10; background-color: var(--up); }
 .stage[data-tone="loss"]::before { opacity: .10; background-color: var(--down); }
@@ -576,9 +587,9 @@ body:has(.themed[data-theme="paper"]) { background: #efe7d6; background-image: n
 .bubble { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; }
 .bubble .av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--raised); border: 1px solid var(--line-2); font-size: 11px; font-weight: 800; font-stretch: var(--wide); color: var(--fg); }
 .bubble .av.bot { background: var(--fg); color: var(--bg); font-size: 14px; }
-.bubble .bb { background: var(--surface); border: 1px solid var(--line); border-radius: 4px 14px 14px 14px; padding: 9px 13px 10px; min-width: 0; }
+.bubble .bb { background: var(--surface); border: 1px solid var(--line); border-radius: 4px 14px 14px 14px; padding: 7px 12px 8px; min-width: 0; }
 .bubble .who { font-size: 12px; color: var(--muted); display: block; margin-bottom: 2px; }
-.bubble .tw { margin: 0; font-size: 15px; line-height: 1.4; font-weight: 500; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.bubble .tw { margin: 0; font-size: 14px; line-height: 1.4; font-weight: 500; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .bubble.bot .tw { font-size: 13px; color: var(--fg); }
 .bubble .link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .caret { display: inline-block; width: 2px; height: 1em; background: var(--fg); vertical-align: -0.15em; margin-left: 1px; animation: blink 1s steps(1) infinite; }

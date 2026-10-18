@@ -146,7 +146,7 @@ export default function HeroDemo() {
       </div>
       <div className="stage-card">
         {phase === "card" && pos
-          ? <div className="pop" key={pos.n}><PositionCard position={pos} draft={{ candles: candles[pos.c] ?? [], price: livePx, chartHeight: 170 }} /></div>
+          ? <div className="pop" key={pos.n}><PositionCard position={pos} draft={{ candles: candles[pos.c] ?? [], price: livePx, chartHeight: 120 }} /></div>
           : <div className="card ghostcard" aria-hidden="true"><span className="muted">{phase === "typing" ? "The bot is watching for a mention…" : phase === "sent" ? "Reading the tweet…" : "Opening at the live price…"}</span></div>}
       </div>
     </div>
