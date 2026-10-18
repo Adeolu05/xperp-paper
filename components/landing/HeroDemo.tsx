@@ -43,13 +43,39 @@ export default function HeroDemo() {
   const ex = EXAMPLES[idx];
   const px = mid(ex.coin);
 
-  // The tweet for this example, written once against the live price when typing starts.
+  // The demo call is "opened" against a candle from about half an hour ago, so the card that pops
+  // in has actually moved. Entry and levels come from that candle; the tweet is written from them.
+  const BACK = 30;
+  const entryFor = (coin: string): { e: number; ts: number } | null => {
+    const cs = candles[coin];
+    if (cs && cs.length > BACK) { const c = cs[cs.length - 1 - BACK]; return { e: c.c, ts: c.t }; }
+    const live = mid(coin);
+    return live ? { e: live, ts: Date.now() } : null;
+  };
   const [text, setText] = useState("");
+  const [entry, setEntry] = useState<{ e: number; ts: number } | null>(null);
+  const first = useRef(true);
   useEffect(() => {
-    if (phase !== "typing" || text || !px) return;
-    const tp = px * (1 + ex.side * 0.05), sl = px * (1 - ex.side * 0.025);
-    setText(`@${BOT} ${ex.side === 1 ? "long" : "short"} ${ex.coin} ${ex.lev}x tp ${human(tp)} sl ${human(sl)}`);
-  }, [phase, text, px, ex]);
+    if (phase !== "typing" || text) return;
+    // First paint: wait briefly for candles so the first card shows a move; later cycles don't wait.
+    const ready = candles[ex.coin]?.length || !first.current || candleWait.current;
+    if (!ready) return;
+    const en = entryFor(ex.coin);
+    if (!en) return;
+    const tp = en.e * (1 + ex.side * 0.05), sl = en.e * (1 - ex.side * 0.025);
+    const t = `@${BOT} ${ex.side === 1 ? "long" : "short"} ${ex.coin} ${ex.lev}x tp ${human(tp)} sl ${human(sl)}`;
+    setEntry(en); setText(t);
+    if (first.current) {
+      // No typing on first paint: show the finished thread and the live card at once.
+      first.current = false;
+      const r = parseCall(t);
+      if (!("error" in r)) setOpened({ pos: { v: 1, c: r.coin, s: r.side, l: r.leverage, m: 100, e: en.e, t: r.tp, x: r.sl, ts: en.ts, by: ex.by, src: "x", n: `demo-${idx}` }, text: t });
+      setTyped(t.length); setPhase("card");
+    }
+  }, [phase, text, px, ex, candles]); // eslint-disable-line react-hooks/exhaustive-deps
+  // If candles never arrive (offline), stop waiting after 2.5s.
+  const candleWait = useRef(false);
+  useEffect(() => { const id = setTimeout(() => { candleWait.current = true; setSeed((s) => ({ ...s })); }, 2500); return () => clearTimeout(id); }, []);
 
   // Candles for the coins we show, refreshed while visible.
   useEffect(() => {
@@ -75,14 +101,14 @@ export default function HeroDemo() {
     } else if (phase === "reply") {
       // "Open" the position exactly as the API would: parse the tweet, lock the entry.
       const r = parseCall(text);
-      const e = px ?? 0;
-      if (!("error" in r) && e) {
-        const pos: Position = { v: 1, c: r.coin, s: r.side, l: r.leverage, m: 100, e, t: r.tp, x: r.sl, ts: Date.now(), by: ex.by, src: "x", n: `demo-${idx}` };
+      const en = entry ?? entryFor(ex.coin);
+      if (!("error" in r) && en) {
+        const pos: Position = { v: 1, c: r.coin, s: r.side, l: r.leverage, m: 100, e: en.e, t: r.tp, x: r.sl, ts: en.ts, by: ex.by, src: "x", n: `demo-${idx}` };
         setOpened({ pos, text });
       }
       later(900, () => setPhase("card"));
     } else if (phase === "card") {
-      later(HOLD_MS, () => { setOpened(null); setTyped(0); setText(""); setIdx((i) => (i + 1) % EXAMPLES.length); setPhase("typing"); });
+      later(HOLD_MS, () => { setOpened(null); setTyped(0); setText(""); setEntry(null); setIdx((i) => (i + 1) % EXAMPLES.length); setPhase("typing"); });
     }
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [phase, typed, text, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -90,7 +116,7 @@ export default function HeroDemo() {
   const pos = opened?.pos ?? null;
   const livePx = pos ? mid(pos.c) : null;
   const pct = pos && livePx ? pnlPct(pos, livePx) : 0;
-  const tone = pos ? (pct >= 0 ? "win" : "loss") : "idle";
+  const tone = pos ? (Math.abs(pct) < 0.01 ? "idle" : pct >= 0 ? "win" : "loss") : "idle";
   const liq = pos ? liqPrice(pos) : 0;
 
   return (

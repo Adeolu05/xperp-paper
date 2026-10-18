@@ -52,7 +52,7 @@ export default async function Landing({ searchParams }: Props) {
         <div className="hero-card">
           <HeroDemo />
           <LiveChips rows={chips} />
-          <p className="fine center">Running at today's prices. {chips.length ? "The floating ones are real calls, open right now." : "Yours would carry your handle."}</p>
+          <p className="fine center">A demo call opened about half an hour ago at the real price, running live. {chips.length ? "The floating ones are real calls, open right now." : "Yours would carry your handle."}</p>
         </div>
       </section>
 

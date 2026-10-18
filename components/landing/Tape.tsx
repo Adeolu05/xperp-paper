@@ -20,7 +20,7 @@ export default function Tape() {
   }, []);
   const coins = useMemo(() => markets.map((m) => m.coin), [markets]);
   const { prices } = useLivePrices(coins);
-  if (!markets.length) return <div className="tape" aria-hidden="true" />;
+  if (!markets.length) return <div className="tape empty" aria-hidden="true" />;
 
   const row = (dup: boolean) => (
     <ul className="tape-row" aria-hidden={dup || undefined}>
