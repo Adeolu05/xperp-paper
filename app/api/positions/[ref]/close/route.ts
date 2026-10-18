@@ -7,6 +7,7 @@ import { computeOutcome } from "@/lib/outcome";
 import { getMids } from "@/lib/prices";
 import { pnlPct } from "@/lib/position";
 import { updatePosition } from "@/lib/store";
+import { isBotRequest } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +16,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ ref: st
   const r = await resolveRef(ref);
   if (!r || !r.stored) return NextResponse.json({ error: "Closing needs a stored call (short link)." }, { status: 404 });
   const body = (await req.json().catch(() => ({}))) as { token?: string; by?: string };
-  const auth = req.headers.get("authorization") ?? "";
-  const isBot = !!process.env.BOT_SECRET && auth === `Bearer ${process.env.BOT_SECRET}`;
+  const isBot = isBotRequest(req);
   const owns = body.token && body.token === r.stored.token;
   const botFor = isBot && body.by && r.position.by && body.by.toLowerCase() === r.position.by.toLowerCase();
   if (!owns && !botFor) return NextResponse.json({ error: "Only the caller can close this." }, { status: 403 });

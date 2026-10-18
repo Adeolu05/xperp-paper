@@ -5,6 +5,7 @@ import { resolveRef } from "@/lib/resolve";
 import { computeOutcome, shouldPersistScan } from "@/lib/outcome";
 import { liqPrice } from "@/lib/position";
 import { getPosition, updatePosition } from "@/lib/store";
+import { isBotRequest } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -42,16 +43,14 @@ export async function GET(_: Request, { params }: { params: Promise<{ ref: strin
 }
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ ref: string }> }) {
-  const auth = req.headers.get("authorization") ?? "";
-  if (!process.env.BOT_SECRET || auth !== `Bearer ${process.env.BOT_SECRET}`) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  if (!isBotRequest(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const { ref } = await params;
   const rec = await getPosition(ref);
   if (!rec) return NextResponse.json({ error: "not found (store disabled or unknown id)" }, { status: 404 });
   const body = (await req.json().catch(() => ({}))) as { tweetId?: string; replyId?: string; notified?: boolean };
-  if (body.tweetId) rec.tweetId = String(body.tweetId);
-  if (body.replyId) rec.replyId = String(body.replyId);
+  const idOf = (v: unknown) => (typeof v === "string" && /^\d{1,25}$/.test(v) ? v : undefined);
+  if (idOf(body.tweetId)) rec.tweetId = idOf(body.tweetId);
+  if (idOf(body.replyId)) rec.replyId = idOf(body.replyId);
   if (body.notified && rec.closed) rec.closed.notified = true;
   await updatePosition(rec);
   return NextResponse.json({ ok: true });

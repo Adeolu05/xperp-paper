@@ -43,8 +43,11 @@ export default async function Profile({ params }: Props) {
   const s = computeStats(handle, statRows);
   const earn = enabled ? await earnings(handle).catch(() => null) : null;
   const showEarn = !!earn && (realTailEnabled() || earn.tails > 0);
-  const openRows = calls.filter((c) => c.status === "open");
-  const closedRows = calls.filter((c) => c.status !== "open");
+  // A real caller's page shows only their verified calls; anyone can type a handle on the site,
+  // so unverified rows under a verified name would be an easy way to graffiti someone's record.
+  const shown = verifiedRows.length ? verifiedRows : webRows;
+  const openRows = shown.filter((c) => c.status === "open");
+  const closedRows = shown.filter((c) => c.status !== "open");
 
   return (
     <main className="shell">
@@ -55,12 +58,12 @@ export default async function Profile({ params }: Props) {
           <div>
             <h1 className="handle">@{handle}</h1>
             <div className="profile-sub">
-              {calls.length === 0 ? "No calls yet." : <>{calls.length} call{calls.length === 1 ? "" : "s"} since {s.firstCall ? fmtAgo(Date.now() - s.firstCall) : "-"} ago, {s.longs} long and {s.shorts} short{s.favouriteCoin ? <>, mostly {s.favouriteCoin}</> : null}.</>}
+              {shown.length === 0 ? "No calls yet." : <>{shown.length} call{shown.length === 1 ? "" : "s"} since {s.firstCall ? fmtAgo(Date.now() - s.firstCall) : "-"} ago, {s.longs} long and {s.shorts} short{s.favouriteCoin ? <>, mostly {s.favouriteCoin}</> : null}.</>}
               {" "}<a className="xlink" href={`https://x.com/${handle}`} target="_blank" rel="noreferrer">x.com/{handle}</a>
             </div>
             <div className="proof">
               <span className="src x">{verifiedRows.length} via @{BOT}</span>
-              {webRows.length > 0 && <span className="src web">{webRows.length} via web, unverified</span>}
+              {webRows.length > 0 && verifiedRows.length === 0 && <span className="src web">{webRows.length} via web, unverified</span>}
             </div>
           </div>
         </div>

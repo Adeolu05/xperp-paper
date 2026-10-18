@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 import { earnings, recordFill, recordPayout, CALLER_SHARE, MIN_TAIL_USD } from "@/lib/ledger";
 import { storeEnabled } from "@/lib/store";
+import { isBotRequest } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +17,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = req.headers.get("authorization") ?? "";
-  if (!process.env.BOT_SECRET || auth !== `Bearer ${process.env.BOT_SECRET}`) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  if (!isBotRequest(req)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Send a JSON body." }, { status: 400 }); }
 

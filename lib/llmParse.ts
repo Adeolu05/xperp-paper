@@ -80,11 +80,11 @@ export async function llmParse(text: string, markets?: Iterable<string>, fetchFn
 
 export type SmartParse = (ParsedCall & { via: "rules" | "llm" }) | { error: string };
 
-/** Rules first, model second. */
-export async function parseCallSmart(text: string, markets?: Iterable<string>): Promise<SmartParse> {
+/** Rules first, model second (only when the caller allows it). */
+export async function parseCallSmart(text: string, markets?: Iterable<string>, opts: { llm?: boolean } = {}): Promise<SmartParse> {
   const r = parseCall(text, { markets });
   if (!("error" in r)) return { ...r, via: "rules" };
-  if (!llmEnabled()) return r;
+  if (!llmEnabled() || opts.llm === false) return r;
   const l = await llmParse(text, markets);
   return l ? { ...l, via: "llm" } : r;
 }

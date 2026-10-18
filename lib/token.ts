@@ -9,9 +9,7 @@ import type { Position } from "./position";
 function secret(): string {
   const s = process.env.POSITION_SECRET;
   if (s) return s;
-  if (process.env.NODE_ENV === "production") {
-    console.warn("POSITION_SECRET is not set. Links are signed with a dev secret.");
-  }
+  if (process.env.NODE_ENV === "production") throw new Error("POSITION_SECRET is not set; refusing to sign links with a known secret.");
   return "dev-insecure-secret-change-me";
 }
 

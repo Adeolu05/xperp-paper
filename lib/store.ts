@@ -53,7 +53,7 @@ export async function savePosition(token: string, position: Position): Promise<S
   await cmd("SET", `pos:${id}`, JSON.stringify(rec));
   await cmd("LPUSH", "recent", id);
   await cmd("LTRIM", "recent", 0, 199);
-  if (position.by) { await cmd("LPUSH", `by:${position.by.toLowerCase()}`, id); await cmd("SADD", "callers", position.by.toLowerCase()); }
+  if (position.by) { const k = `by:${position.by.toLowerCase()}`; await cmd("LPUSH", k, id); await cmd("LTRIM", k, 0, 999); await cmd("SADD", "callers", position.by.toLowerCase()); }
   await cmd("SADD", "open", id);
   // Tail / fade counter on the call this one copies (short ids only; tokens aren't stable keys).
   if (position.tl && !position.tl.includes(".")) await cmd("INCR", `tails:${position.tl}`).catch(() => {});

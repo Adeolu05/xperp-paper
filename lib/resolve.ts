@@ -12,10 +12,11 @@ export async function resolveRef(ref: string): Promise<Resolved | null> {
     const s = await getPosition(ref);
     if (!s) return null;
     const r = readPosition(s.token);
-    if (!r) return null;
-    return { position: r.position, token: s.token, verified: r.verified, stored: s };
+    if (!r || !r.verified) return null;
+    return { position: r.position, token: s.token, verified: true, stored: s };
   }
+  // A token whose signature doesn't match is treated as not existing: no page, no image, no API.
   const r = readPosition(ref);
-  if (!r) return null;
-  return { position: r.position, token: ref, verified: r.verified, stored: null };
+  if (!r || !r.verified) return null;
+  return { position: r.position, token: ref, verified: true, stored: null };
 }

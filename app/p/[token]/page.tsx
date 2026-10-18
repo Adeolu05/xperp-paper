@@ -82,7 +82,6 @@ export default async function PositionPage({ params }: Props) {
       <Nav />
       <div className="callgrid">
         <div className="callmain">
-          {!r.verified && <div className="unverified" style={{ marginBottom: 12 }}>This link's signature doesn't match. Its numbers may have been edited. Don't trust it.</div>}
           <PositionCard position={r.position} shareRef={token} tails={tails} settled={settled} />
           <ShareBox url={url} tweet={tweet} storeId={r.stored?.id ?? null} settled={!!settled} />
         </div>
