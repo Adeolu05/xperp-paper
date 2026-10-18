@@ -22,7 +22,7 @@ export default async function Leaders() {
       </div>
       {!enabled && <div className="note warn" style={{ marginBottom: 12 }}>The leaderboard isn't switched on for this deployment yet.</div>}
       <section className="panel calls leaders">
-        <div className="tabs"><button type="button" role="tab" aria-selected>Ranked <span className="count">{ranked.length}</span></button></div>
+        <div className="tabs"><h2 className="tabh">Ranked <span className="count">{ranked.length}</span></h2></div>
         {ranked.length === 0 ? <div className="empty">Nobody has {MIN} closed calls yet. <Link href="/trade">Open a call</Link> with your handle on it and you're on the way.</div> : (
           <div className="tablewrap"><table>
             <thead><tr><th>#</th><th>Caller</th><th>Avg return</th><th>Win rate</th><th>Record</th><th>Total</th><th>Open</th><th>Avg lev</th><th>Streak</th></tr></thead>
@@ -46,7 +46,7 @@ export default async function Leaders() {
       </section>
       {unranked.length > 0 && (
         <section className="panel calls" style={{ marginTop: 12 }}>
-          <div className="tabs"><button type="button" role="tab" aria-selected>Not yet ranked <span className="count">{unranked.length}</span></button></div>
+          <div className="tabs"><h2 className="tabh">Not yet ranked <span className="count">{unranked.length}</span></h2></div>
           <div className="tablewrap"><table>
             <thead><tr><th>Caller</th><th>Calls</th><th>Closed</th><th>Open</th><th>Needs</th></tr></thead>
             <tbody>

@@ -11,8 +11,8 @@ export default async function Embed({ params }: { params: Promise<{ token: strin
   if (!r || !r.verified) notFound();
   const base = await baseUrl();
   return (
-    <div style={{ height: "100%" }} data-theme={normalizeTheme(r.position.th) ?? normalizeTheme(process.env.NEXT_PUBLIC_CARD_THEME) ?? "dark"} className="themed">
+    <main style={{ height: "100%" }} data-theme={normalizeTheme(r.position.th) ?? normalizeTheme(process.env.NEXT_PUBLIC_CARD_THEME) ?? "dark"} className="themed">
       <PositionCard position={r.position} embed pageUrl={`${base}/p/${token}`} shareRef={token} />
-    </div>
+    </main>
   );
 }

@@ -7,6 +7,7 @@ export default function Trade() {
   return (
     <main className="shell">
       <Nav />
+      <h1 className="sr-only">Open a paper perp call</h1>
       <Terminal />
     </main>
   );

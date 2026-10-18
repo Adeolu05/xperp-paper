@@ -48,11 +48,11 @@ export default async function Profile({ params }: Props) {
           </div>
         </div>
         <dl className="profile-stats">
-          <div><dt>Win rate</dt><dd className={`num ${s.winRate == null ? "" : s.winRate >= 0.5 ? "up" : "down"}`}>{s.winRate == null ? "—" : `${Math.round(s.winRate * 100)}%`}</dd><small>{s.wins}W {s.losses}L</small></div>
-          <div><dt>Avg return</dt><dd className={`num ${pctClass(s.avgReturn)}`}>{s.avgReturn == null ? "—" : fmtPct(s.avgReturn)}</dd><small>per closed call</small></div>
-          <div><dt>Total return</dt><dd className={`num ${pctClass(s.totalReturn)}`}>{s.totalReturn == null ? "—" : fmtPct(s.totalReturn)}</dd><small>closed calls, equal margin</small></div>
-          <div><dt>Open</dt><dd className="num">{s.open}</dd><small>live right now</small></div>
-          <div><dt>Avg leverage</dt><dd className="num">{s.avgLeverage == null ? "—" : `${s.avgLeverage.toFixed(0)}x`}</dd><small>{s.streak ? `${s.streak.n} ${s.streak.kind}${s.streak.n === 1 ? "" : s.streak.kind === "win" ? "s" : "es"} in a row` : "no closed calls"}</small></div>
+          <div><dt>Win rate</dt><dd className={`num ${s.winRate == null ? "" : s.winRate >= 0.5 ? "up" : "down"}`}>{s.winRate == null ? "—" : `${Math.round(s.winRate * 100)}%`}<small>{s.wins}W {s.losses}L</small></dd></div>
+          <div><dt>Avg return</dt><dd className={`num ${pctClass(s.avgReturn)}`}>{s.avgReturn == null ? "—" : fmtPct(s.avgReturn)}<small>per closed call</small></dd></div>
+          <div><dt>Total return</dt><dd className={`num ${pctClass(s.totalReturn)}`}>{s.totalReturn == null ? "—" : fmtPct(s.totalReturn)}<small>closed calls, equal margin</small></dd></div>
+          <div><dt>Open</dt><dd className="num">{s.open}<small>live right now</small></dd></div>
+          <div><dt>Avg leverage</dt><dd className="num">{s.avgLeverage == null ? "—" : `${s.avgLeverage.toFixed(0)}x`}<small>{s.streak ? `${s.streak.n} ${s.streak.kind}${s.streak.n === 1 ? "" : s.streak.kind === "win" ? "s" : "es"} in a row` : "no closed calls"}</small></dd></div>
         </dl>
       </header>
 
@@ -67,7 +67,7 @@ export default async function Profile({ params }: Props) {
 
       {[["Open positions", openRows], ["Closed calls", closedRows]].map(([title, rows]) => (
         <section key={title as string} className="panel calls" style={{ marginTop: 12 }}>
-          <div className="tabs"><button type="button" role="tab" aria-selected>{title as string} <span className="count">{(rows as typeof calls).length}</span></button></div>
+          <div className="tabs"><h2 className="tabh">{title as string} <span className="count">{(rows as typeof calls).length}</span></h2></div>
           {(rows as typeof calls).length === 0
             ? <div className="empty">{title === "Open positions" ? "Nothing open right now." : "Nothing has hit a target or stop yet."}</div>
             : (
