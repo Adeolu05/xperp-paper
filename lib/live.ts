@@ -124,11 +124,14 @@ class LiveFeed {
   private startPoll() {
     if (this.poll || this.feed === "hl") return;
     this.setFeed("poll");
-    const run = () => fetchMids([...this.wanted]).then((m) => { if (this.feed === "poll") this.tick(m); }).catch(() => {});
+    // Background tabs (an X embed you scrolled past, a card left open) don't poll; they catch up on return.
+    const run = () => { if (typeof document !== "undefined" && document.hidden) return; fetchMids([...this.wanted]).then((m) => { if (this.feed === "poll") this.tick(m); }).catch(() => {}); };
     run();
-    this.poll = setInterval(run, PRIMARY === "pyth" ? 1500 : 3000);
+    this.poll = setInterval(run, PRIMARY === "pyth" ? 2000 : 3000);
+    if (typeof document !== "undefined" && !this.vis) { this.vis = () => { if (!document.hidden) run(); }; document.addEventListener("visibilitychange", this.vis); }
   }
-  private stopPoll() { if (this.poll) clearInterval(this.poll); this.poll = null; }
+  private vis: (() => void) | null = null;
+  private stopPoll() { if (this.poll) clearInterval(this.poll); this.poll = null; if (this.vis && typeof document !== "undefined") { document.removeEventListener("visibilitychange", this.vis); this.vis = null; } }
 
   private stop() {
     this.started = false;
