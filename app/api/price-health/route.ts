@@ -1,6 +1,6 @@
 // GET /api/price-health -> which price source is active and whether each step works right now.
 import { NextResponse } from "next/server";
-import { SOURCE } from "@/lib/prices";
+import { SOURCE, WANTED } from "@/lib/prices";
 import * as pyth from "@/lib/pyth";
 
 export const dynamic = "force-dynamic";
@@ -15,5 +15,5 @@ export async function GET() {
   const feeds = await step(async () => (await pyth.feedMap()).size);
   const mids = await step(() => pyth.getMids(["BTC", "ETH"]));
   const candles = await step(async () => (await pyth.getCandles("BTC", Date.now() - 10 * 60_000, Date.now(), "1m")).length);
-  return NextResponse.json({ source: SOURCE, hermes: process.env.PYTH_HERMES_URL ?? process.env.NEXT_PUBLIC_PYTH_HERMES_URL ?? "default", feeds, mids, candles }, { headers: { "cache-control": "no-store" } });
+  return NextResponse.json({ wanted: WANTED, using: SOURCE, pythKey: pyth.hasKey() ? "set" : "missing", feeds, mids, candles }, { headers: { "cache-control": "no-store" } });
 }

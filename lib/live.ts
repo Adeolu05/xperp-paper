@@ -49,9 +49,9 @@ class LiveFeed {
   private start() {
     this.started = true;
     if (PRIMARY === "pyth") {
-      // Pyth only: never mix in another venue's prices. If the stream isn't up in 4s, poll /api/mids (Pyth).
-      this.startPyth();
-      this.hlTimer = setTimeout(() => { if (this.feed !== "pyth") this.startPoll(); }, 4000);
+      // Pyth's stream needs an API key that must stay on the server, so the browser polls /api/mids,
+      // which serves whatever the server prices with (Pyth when keyed). Same numbers as entries and outcomes.
+      this.startPoll();
       return;
     }
     this.startHL();
@@ -126,7 +126,7 @@ class LiveFeed {
     this.setFeed("poll");
     const run = () => fetchMids([...this.wanted]).then((m) => { if (this.feed === "poll") this.tick(m); }).catch(() => {});
     run();
-    this.poll = setInterval(run, 3000);
+    this.poll = setInterval(run, PRIMARY === "pyth" ? 1500 : 3000);
   }
   private stopPoll() { if (this.poll) clearInterval(this.poll); this.poll = null; }
 
@@ -180,4 +180,4 @@ export function useTween(target: number | null, ms = 320): number | null {
   return shown;
 }
 
-export const feedLabel = (f: Feed) => ({ hl: "Hyperliquid live", pyth: "Pyth live", poll: "Pyth, 3s", off: "connecting" }[f]);
+export const feedLabel = (f: Feed) => ({ hl: "Hyperliquid live", pyth: "Pyth live", poll: "live", off: "connecting" }[f]);

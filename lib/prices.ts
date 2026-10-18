@@ -6,8 +6,9 @@ import * as pyth from "./pyth";
 import { cached } from "./cache";
 import type { Candle } from "./position";
 
-export const SOURCE: "pyth" | "hl" =
-  (process.env.PRICE_SOURCE ?? process.env.NEXT_PUBLIC_PRICE_SOURCE) === "hl" ? "hl" : "pyth";
+// Pyth needs an API key now (PYTH_API_KEY). Without one we use Hyperliquid so the site keeps working.
+export const WANTED: "pyth" | "hl" = (process.env.PRICE_SOURCE ?? process.env.NEXT_PUBLIC_PRICE_SOURCE) === "hl" ? "hl" : "pyth";
+export const SOURCE: "pyth" | "hl" = WANTED === "pyth" && pyth.hasKey() ? "pyth" : "hl";
 export const SOURCE_NAME = SOURCE === "pyth" ? "Pyth" : "Hyperliquid";
 const MOCK = process.env.MOCK_PRICES === "1";
 

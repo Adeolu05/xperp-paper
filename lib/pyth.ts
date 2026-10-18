@@ -1,14 +1,20 @@
 // Pyth prices (server). Source of truth for entries, outcomes, closes and share images.
-//   Latest prices: Hermes        https://hermes.pyth.network/v2/updates/price/latest
-//   Candles:       Benchmarks    https://benchmarks.pyth.network/v1/shims/tradingview/history
-// Both are public and keyless. Set PYTH_HERMES_URL / PYTH_BENCHMARKS_URL for a dedicated endpoint.
+// Since Pyth's 2026 Core upgrade every endpoint needs an API key (sign up at Pyth Terminal):
+//   PYTH_API_KEY      sent as "Authorization: Bearer <key>". Server-side only, never shipped to browsers.
+//   Latest prices:    {PYTH_HERMES_URL}/v2/updates/price/latest   (default https://pyth.dourolabs.app/hermes)
+//   Candles:          {PYTH_HISTORY_URL}/history                  (default https://pyth.dourolabs.app/v1/real_time)
+//   PYTH_PRO_API_KEY  optional, for the History API if it needs a different (Pro) key.
 //
 // Market names follow Hyperliquid's ("BTC", "kPEPE"). A lowercase-k name is priced per 1000 units,
 // so it maps to the base feed (PEPE) and the price is multiplied by 1000.
 import type { Candle } from "./position";
 
-const HERMES = (process.env.PYTH_HERMES_URL ?? process.env.NEXT_PUBLIC_PYTH_HERMES_URL ?? "https://hermes.pyth.network").replace(/\/$/, "");
-const BENCH = (process.env.PYTH_BENCHMARKS_URL ?? "https://benchmarks.pyth.network").replace(/\/$/, "");
+const HERMES = (process.env.PYTH_HERMES_URL || "https://pyth.dourolabs.app/hermes").replace(/\/$/, "");
+const HISTORY = (process.env.PYTH_HISTORY_URL || "https://pyth.dourolabs.app/v1/real_time").replace(/\/$/, "");
+const KEY = process.env.PYTH_API_KEY || "";
+const PRO_KEY = process.env.PYTH_PRO_API_KEY || KEY;
+export const hasKey = () => !!KEY;
+const auth = (k: string): HeadersInit => (k ? { authorization: `Bearer ${k}` } : {});
 
 interface Feed { id: string; attributes: { symbol?: string; base?: string; quote_currency?: string } }
 export interface FeedRef { id: string; symbol: string }
@@ -24,7 +30,9 @@ export async function feedMap(): Promise<Map<string, FeedRef>> {
 }
 
 async function loadFeeds(): Promise<Map<string, FeedRef>> {
-    const res = await fetch(`${HERMES}/v2/price_feeds?asset_type=crypto`, { cache: "no-store" });
+    // The feed list is still public on the legacy host; try the keyed host first.
+    let res = await fetch(`${HERMES}/v2/price_feeds?asset_type=crypto`, { cache: "no-store", headers: auth(KEY) });
+    if (!res.ok) res = await fetch("https://hermes.pyth.network/v2/price_feeds?asset_type=crypto", { cache: "no-store" });
     if (!res.ok) throw new Error(`pyth feeds ${res.status}`);
     const list = (await res.json()) as Feed[];
     const map = new Map<string, FeedRef>();
@@ -56,7 +64,7 @@ export async function getMids(coins: string[]): Promise<Record<string, number>> 
   for (let i = 0; i < want.length; i += 80) {
     const chunk = want.slice(i, i + 80);
     const ids = [...new Set(chunk.map((w) => w.feed!.id))];
-    const res = await fetch(`${HERMES}/v2/updates/price/latest?${ids.map((id) => `ids[]=${id}`).join("&")}&parsed=true&ignore_invalid_price_ids=true`, { cache: "no-store" });
+    const res = await fetch(`${HERMES}/v2/updates/price/latest?${ids.map((id) => `ids[]=${id}`).join("&")}&parsed=true&ignore_invalid_price_ids=true`, { cache: "no-store", headers: auth(KEY) });
     if (!res.ok) throw new Error(`pyth latest ${res.status}`);
     const j = (await res.json()) as { parsed?: { id: string; price: { price: string; expo: number } }[] };
     const byId = new Map<string, number>();
@@ -66,16 +74,16 @@ export async function getMids(coins: string[]): Promise<Record<string, number>> 
   return out;
 }
 
-const RES: Record<string, string> = { "1m": "1", "5m": "5", "15m": "15", "1h": "60", "4h": "240", "1d": "1D" };
+const RES: Record<string, string> = { "1m": "1", "5m": "5", "15m": "15", "1h": "60", "4h": "240", "1d": "D" };
 
-/** OHLC candles from Pyth Benchmarks. Times in ms, like Hyperliquid's. */
+/** OHLC candles from Pyth's History API. Times in ms, like Hyperliquid's. */
 export async function getCandles(coin: string, startTime: number, endTime: number, interval: string): Promise<Candle[]> {
   const { mult } = baseOf(coin);
   const feed = await feedFor(coin);
   if (!feed) throw new Error(`no pyth feed for ${coin}`);
   const from = Math.floor(startTime / 1000), to = Math.ceil(endTime / 1000);
-  const url = `${BENCH}/v1/shims/tradingview/history?symbol=${encodeURIComponent(feed.symbol)}&resolution=${RES[interval] ?? "1"}&from=${from}&to=${to}`;
-  const res = await fetch(url, { cache: "no-store" });
+  const url = `${HISTORY}/history?symbol=${encodeURIComponent(feed.symbol)}&resolution=${RES[interval] ?? "1"}&from=${from}&to=${to}`;
+  const res = await fetch(url, { cache: "no-store", headers: auth(PRO_KEY) });
   if (!res.ok) throw new Error(`pyth candles ${res.status}`);
   const j = (await res.json()) as { s: string; t?: number[]; o?: number[]; h?: number[]; l?: number[]; c?: number[] };
   if (j.s !== "ok" || !j.t) return [];
