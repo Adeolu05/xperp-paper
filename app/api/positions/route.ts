@@ -7,7 +7,7 @@
 import { NextResponse } from "next/server";
 import { getMids } from "@/lib/hl";
 import { parseCall } from "@/lib/parse";
-import { checkDraft, liqPrice, type Position, type Side } from "@/lib/position";
+import { checkDraft, isTheme, liqPrice, type Position, type Side } from "@/lib/position";
 import { newNonce, signPosition } from "@/lib/token";
 import { baseUrl } from "@/lib/url";
 import { savePosition } from "@/lib/store";
@@ -75,6 +75,7 @@ export async function POST(req: Request) {
     ref: typeof body.ref === "string" ? body.ref.slice(0, 200) : undefined,
     tl: typeof body.tail === "string" && body.tail.length <= 400 ? body.tail : undefined,
     fd: body.fade && typeof body.tail === "string" ? 1 : undefined,
+    th: isTheme(body.theme) ? body.theme : undefined,
     n: newNonce(),
   };
 

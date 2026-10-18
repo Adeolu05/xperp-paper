@@ -29,9 +29,9 @@ function axisPrice(p: number): string {
   return fmtPrice(p);
 }
 
-function cssVar(name: string, fallback: string) {
+function cssVarOf(el: Element, name: string, fallback: string) {
   if (typeof window === "undefined") return fallback;
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  return getComputedStyle(el).getPropertyValue(name).trim() || fallback;
 }
 
 export default function PriceChart({ candles, live, levels, side, leverage, openTs, exit, height, mode = "line", zoom = false, fill = true }: Props) {
@@ -49,8 +49,9 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, W, H);
 
+      const cssVar = (n: string, f: string) => cssVarOf(cv, n, f);
       const up = cssVar("--up", "#22c55e"), down = cssVar("--down", "#ef4444"), muted = cssVar("--muted", "#8b93a7");
-      const fg = cssVar("--fg", "#e8ebf2"), line = cssVar("--grid", "#1a221f"), accent = cssVar("--accent", "#2ef2a2");
+      const fg = cssVar("--chart-fg", cssVar("--fg", "#e8ebf2")), line = cssVar("--grid", "#1a221f"), accent = cssVar("--accent", "#2ef2a2");
       const mono = `11px ${cssVar("--font-mono", "ui-monospace, monospace")}`;
 
       // Series: candle closes, then the live price as the last point.

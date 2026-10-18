@@ -1,6 +1,12 @@
 // Shared position model + math. Safe to import on server and client.
 
 export type Side = 1 | -1; // 1 = long, -1 = short
+export type CardTheme = "glass" | "paper";
+export const THEMES: { id: CardTheme; name: string; blurb: string }[] = [
+  { id: "glass", name: "Glass", blurb: "Dark, neon glow, live candles" },
+  { id: "paper", name: "Paper", blurb: "Cream paper, ASCII chart" },
+];
+export const isTheme = (v: unknown): v is CardTheme => v === "glass" || v === "paper";
 
 export interface Position {
   v: 1;
@@ -17,6 +23,7 @@ export interface Position {
   ref?: string; // tweet URL when opened from X
   tl?: string; // id/token of the position this one tails (copy-trade)
   fd?: 1; // set when this position fades (takes the other side of) `tl`
+  th?: CardTheme; // card theme chosen by the caller
   n: string; // nonce, makes every link unique
 }
 

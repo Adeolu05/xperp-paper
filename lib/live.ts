@@ -13,6 +13,9 @@ import { fetchMids } from "./client";
 
 export type Feed = "hl" | "pyth" | "poll" | "off";
 const HERMES = process.env.NEXT_PUBLIC_PYTH_HERMES_URL ?? "https://hermes.pyth.network";
+// Which feed leads. "hl" for Hyperliquid execution; "pyth" if real-money tails settle on a Pyth-priced
+// venue such as Jupiter Perps. The other one stays as fallback either way.
+const PRIMARY: "hl" | "pyth" = process.env.NEXT_PUBLIC_PRICE_SOURCE === "pyth" ? "pyth" : "hl";
 
 type Listener = (prices: Record<string, number>, feed: Feed) => void;
 
@@ -44,6 +47,11 @@ class LiveFeed {
 
   private start() {
     this.started = true;
+    if (PRIMARY === "pyth") {
+      this.startPyth();
+      this.hlTimer = setTimeout(() => { if (this.feed !== "pyth") this.startHL(); }, 4000);
+      return;
+    }
     this.startHL();
     // If HL hasn't delivered a tick within 4s, bring up Pyth alongside it.
     this.hlTimer = setTimeout(() => { if (this.feed !== "hl") this.startPyth(); }, 4000);
@@ -59,7 +67,8 @@ class LiveFeed {
           if (!mids) return;
           const upd: Record<string, number> = {};
           for (const k in mids) if (!k.startsWith("@")) upd[k] = Number(mids[k]);
-          if (this.feed !== "hl") { this.stopPyth(); this.stopPoll(); this.setFeed("hl"); }
+          if (PRIMARY === "pyth" && this.feed === "pyth") return; // Pyth leads; HL is only backup
+          if (this.feed !== "hl") { if (PRIMARY === "hl") this.stopPyth(); this.stopPoll(); this.setFeed("hl"); }
           this.tick(upd);
         } catch {}
       };
@@ -69,7 +78,7 @@ class LiveFeed {
   }
 
   private async startPyth() {
-    if (this.es || this.feed === "hl") return;
+    if (this.es || (PRIMARY === "hl" && this.feed === "hl")) return;
     try {
       const need = [...this.wanted].filter((c) => !this.pythIds[c]);
       if (need.length) {
@@ -93,11 +102,12 @@ class LiveFeed {
               upd[coin] = /^k[A-Z]/.test(coin) ? px * 1000 : px; // HL k-prefixed markets are per 1000 units
             }
           }
-          if (this.feed !== "hl") { this.stopPoll(); this.setFeed("pyth"); }
+          if (PRIMARY === "hl" && this.feed === "hl") return; // HL leads; Pyth is only backup
+          if (this.feed !== "pyth") { this.stopPoll(); this.setFeed("pyth"); }
           this.tick(upd);
         } catch {}
       };
-      this.es.onerror = () => { this.stopPyth(); if (this.feed !== "hl") this.startPoll(); };
+      this.es.onerror = () => { this.stopPyth(); if (this.feed !== "hl") { if (PRIMARY === "pyth" && !this.ws) this.startHL(); else this.startPoll(); } };
     } catch { this.startPoll(); }
   }
   private restartPyth() { this.stopPyth(); this.startPyth(); }

@@ -40,11 +40,12 @@ const Tri = ({ up, color }: { up: boolean; color: string }) => (
 
 export async function GET(req: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const theme = new URL(req.url).searchParams.get("theme") ?? process.env.NEXT_PUBLIC_CARD_THEME ?? "glass";
+  const themeParam = new URL(req.url).searchParams.get("theme");
   const r = await resolveRef(token);
   if (!r) return new Response("not found", { status: 404 });
   const p = r.position;
   const long = p.s === 1;
+  const theme = themeParam ?? p.th ?? process.env.NEXT_PUBLIC_CARD_THEME ?? "glass";
 
   let price: number | null = null;
   let series: number[] = [];

@@ -40,7 +40,7 @@ export default async function PositionPage({ params }: Props) {
   const url = `${base}/p/${token}`;
 
   return (
-    <main className="wrap" style={{ maxWidth: 680 }}>
+    <main className="wrap themed" style={{ maxWidth: 680 }} data-theme={r.position.th ?? process.env.NEXT_PUBLIC_CARD_THEME ?? "glass"}>
       <Nav />
       {!r.verified && <div className="unverified" style={{ marginBottom: 12 }}>This link's signature doesn't match. Its numbers may have been edited. Don't trust it.</div>}
       <PositionCard position={r.position} shareRef={token} />

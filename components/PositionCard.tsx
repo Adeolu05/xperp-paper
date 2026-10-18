@@ -10,6 +10,7 @@ import {
 } from "@/lib/position";
 import PriceChart from "./PriceChart";
 import CoinIcon from "./CoinIcon";
+import { asciiField } from "@/lib/ascii";
 
 const MIN = 60_000;
 const EMBED_BARS = 45; // ~45 minutes of 1m candles inside the X card
@@ -98,10 +99,14 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
 
   const win = (pct ?? 0) >= 0;
   const side = sideName(p.s);
+  const theme = p.th ?? (process.env.NEXT_PUBLIC_CARD_THEME === "paper" ? "paper" : "glass");
+  const [field, setField] = useState("");
+  useEffect(() => { setField(theme === "paper" ? asciiField(embed ? 70 : 96, embed ? 26 : 60, p.ts % 1000, 1).join("\n") : ""); }, [theme, embed, p.ts]);
   const opened = new Date(p.ts).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
   return (
-    <article className={`card ${win ? "win" : "loss"} ${side}${embed ? " embed" : ""}`} aria-live="polite">
+    <article className={`card ${win ? "win" : "loss"} ${side}${embed ? " embed" : ""}`} data-theme={theme} aria-live="polite">
+      {theme === "paper" && field && <pre className="ascii-bg" aria-hidden="true" suppressHydrationWarning>{field}</pre>}
       <header className="card-head">
         <span className="brandmark"><span className="brand-dot" />xPerp</span>
         <span className="card-chips">
@@ -157,9 +162,9 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
       <div className="progress" aria-hidden="true"><div className="track"><div className="marker" style={{ left: `${markerPct}%` }} /></div></div>
 
       <footer className="card-actions">
-        {shareRef && !closed && <a className={`act tail ${side}`} href={tailHref} target={embed ? "_blank" : undefined} rel="noreferrer"><Arrow up={p.s === 1} />Tail {side}</a>}
-        {shareRef && !closed && <a className={`act fade ${other}`} href={fadeHref} target={embed ? "_blank" : undefined} rel="noreferrer">Fade {other}</a>}
-        {embed && pageUrl && <a className="act ghost" href={pageUrl} target="_blank" rel="noreferrer"><CopyIcon />Open live card</a>}
+        {shareRef && !closed && <a className={`act tail ${side}`} href={tailHref} target={embed ? "_blank" : undefined} rel="noreferrer"><Arrow up={p.s === 1} /><span className="lbl">Tail {side}</span></a>}
+        {shareRef && !closed && <a className={`act fade ${other}`} href={fadeHref} target={embed ? "_blank" : undefined} rel="noreferrer"><span className="lbl">Fade {other}</span></a>}
+        {embed && pageUrl && <a className="act ghost" href={pageUrl} target="_blank" rel="noreferrer"><CopyIcon /><span className="lbl">Open live card</span></a>}
         {!embed && <span className="foot-note">{p.src === "x" && p.ref ? <a href={p.ref} target="_blank" rel="noreferrer">Called on X</a> : `Paper position · ${feedLabel(feed)}`}</span>}
       </footer>
     </article>

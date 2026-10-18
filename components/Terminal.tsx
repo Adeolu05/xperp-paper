@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { MarketStat } from "@/lib/hl";
 import { feedLabel, useLivePrices, useTween } from "@/lib/live";
 import { fetchCandles, fetchMarkets } from "@/lib/client";
-import { checkDraft, fmtPct, fmtPrice, liqPrice, pnlUsd, type Candle, type Side } from "@/lib/position";
+import { checkDraft, fmtPct, fmtPrice, liqPrice, pnlUsd, THEMES, isTheme, type Candle, type CardTheme, type Side } from "@/lib/position";
 import { parseCall } from "@/lib/parse";
 import PriceChart from "./PriceChart";
 import CoinIcon from "./CoinIcon";
@@ -40,6 +40,9 @@ export default function Terminal() {
   const [copied, setCopied] = useState(false);
   const [feedKey, setFeedKey] = useState(0);
   const [tail, setTail] = useState<{ ref: string; by?: string; coin: string; fade: boolean } | null>(null);
+  const [theme, setTheme] = useState<CardTheme>("glass");
+  useEffect(() => { try { const t = localStorage.getItem("xperp:theme"); if (isTheme(t)) setTheme(t); } catch {} }, []);
+  const pickTheme = (t: CardTheme) => { setTheme(t); try { localStorage.setItem("xperp:theme", t); } catch {} };
 
   // Tail mode: /?tail=<ref> copies that call's setup. /?fade=<ref> takes the other side:
   // opposite direction, with the caller's stop as your target and their target as your stop.
@@ -117,7 +120,7 @@ export default function Terminal() {
     setBusy(true); setErr(null); setOpened(null); setCopied(false);
     try {
       const res = await fetch("/api/positions", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ coin, side: side === 1 ? "long" : "short", leverage: lev, margin: marginNum, tp: tp || null, sl: sl || null, by: by || undefined, tail: tail?.ref, fade: tail?.fade || undefined }) });
+        body: JSON.stringify({ coin, side: side === 1 ? "long" : "short", leverage: lev, margin: marginNum, tp: tp || null, sl: sl || null, by: by || undefined, tail: tail?.ref, fade: tail?.fade || undefined, theme }) });
       const j = await res.json();
       if (!res.ok) { setErr(j.error ?? "Something went wrong."); return; }
       setOpened({ url: j.url, id: j.id, token: j.token });
@@ -225,6 +228,17 @@ export default function Terminal() {
               <div className="lblrow"><label htmlFor="sl">Stop loss</label>{slUsd != null && <span className="mono down">-${Math.abs(slUsd).toFixed(0)}</span>}</div>
               <input id="sl" inputMode="decimal" placeholder="price" value={sl} onChange={(e) => setSl(e.target.value)} />
               <div className="presets">{[10, 25, 50].map((p) => <button key={p} type="button" onClick={() => setSlPct(p)}>-{p}%</button>)}</div>
+            </div>
+          </div>
+
+          <div className="field">
+            <label>Card style</label>
+            <div className="themes" role="group" aria-label="Card style">
+              {THEMES.map((t) => (
+                <button key={t.id} type="button" className="theme-opt" aria-pressed={theme === t.id} onClick={() => pickTheme(t.id)}>
+                  <span className={`sw ${t.id}`} /><b>{t.name}</b><small>{t.blurb}</small>
+                </button>
+              ))}
             </div>
           </div>
 

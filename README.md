@@ -93,7 +93,11 @@ Live prices come from one shared feed in the browser (`lib/live.ts`), in this or
 2. **Pyth Hermes stream** (SSE, ~400ms): comes up automatically if Hyperliquid doesn't deliver within 4s or drops. Free public endpoint; set `NEXT_PUBLIC_PYTH_HERMES_URL` / `PYTH_HERMES_URL` for a paid or dedicated one. Symbols map to Pyth feed ids via `/api/pyth-feeds` (cached 1h).
 3. **Polling** our own `/api/mids` every 3s as a last resort.
 
-Displayed prices glide between ticks (`useTween`), and the card label says which feed is live.
+`NEXT_PUBLIC_PRICE_SOURCE=pyth` flips the order so Pyth leads and Hyperliquid is the backup; do that when real-money tails settle on a Pyth-priced venue such as Jupiter Perps. Displayed prices glide between ticks (`useTween`), and the card label says which feed is live.
+
+## Card themes
+
+Each position carries its theme (`th`), chosen in the ticket and signed into the link, so the preview image, X embed and live page all render the same style: `glass` (dark, neon) or `paper` (cream, ASCII, papertrade-style). `NEXT_PUBLIC_CARD_THEME` sets the default for positions without one; `?theme=` on an `/og/` URL overrides for testing. Adding a theme = a CSS block scoped to `.card[data-theme="…"]` plus a branch in the OG route.
 
 Server calls to Hyperliquid (`/api/mids`, `/api/markets`, `/api/candles`) are cached and coalesced per instance (`lib/cache.ts`), so a viral card costs one upstream request per few seconds instead of one per viewer. `HL_API_URL` / `NEXT_PUBLIC_HL_WS_URL` point at your own node if you ever need one.
 
