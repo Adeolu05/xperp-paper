@@ -61,6 +61,14 @@ The bot replies to the tweet with `url` (X renders the card) and echoes what it 
 
 The parser understands: `long|short|buy|sell`, `50x` / `x50`, `tp|target|take profit`, `sl|stop|stop loss`, amounts like `90k`, `$1.2m`, `0.15`, coins as `btc`, `$ETH`, `on sol`, `bitcoin`.
 
+## Price feed / RPC
+
+Hyperliquid's public API is free and keyless (`api.hyperliquid.xyz`, REST + websocket). To point at your own node or a dedicated provider, set `HL_API_URL` and `NEXT_PUBLIC_HL_WS_URL` in env. Nothing else changes.
+
+## Chart
+
+`components/PriceChart.tsx` draws on canvas, no library: price since an hour before the open, entry / TP / SL / liquidation lines, green/red fill against entry, PnL % on the right axis, open marker and exit point. The same component previews your levels on the open form (last hour of the market).
+
 ## How it works
 
 - **Entry** = Hyperliquid mid price at open time, server-side. The caller never supplies it.

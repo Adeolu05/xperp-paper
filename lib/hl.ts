@@ -1,8 +1,10 @@
 // Hyperliquid public market data (no key needed). Works from server and browser.
 import type { Candle } from "./position";
 
-const INFO = "https://api.hyperliquid.xyz/info";
-export const HL_WS = "wss://api.hyperliquid.xyz/ws";
+// Hyperliquid's public API is free and needs no key. To use your own node or
+// a dedicated RPC provider later, set HL_API_URL / NEXT_PUBLIC_HL_WS_URL.
+const INFO = (typeof process !== "undefined" && process.env?.HL_API_URL) || "https://api.hyperliquid.xyz/info";
+export const HL_WS = (typeof process !== "undefined" && process.env?.NEXT_PUBLIC_HL_WS_URL) || "wss://api.hyperliquid.xyz/ws";
 
 // Dev only: MOCK_PRICES=1 serves fixed prices when Hyperliquid is unreachable
 // (sandboxes, offline). Never set this in production.
@@ -15,7 +17,10 @@ async function info<T>(body: unknown): Promise<T> {
     if (b.type === "allMids") return MOCK_MIDS as T;
     if (b.type === "candleSnapshot") {
       const px = Number(MOCK_MIDS[b.req!.coin] ?? 100);
-      return [{ t: b.req!.startTime, h: String(px * 1.001), l: String(px * 0.999) }] as T;
+      // 60 fake 1-minute candles with a gentle random walk, so charts render offline.
+      const out = []; let v = px * 0.995;
+      for (let i = 0; i < 60; i++) { const o = v; v = v * (1 + (Math.sin(i / 5) * 0.0015)); out.push({ t: b.req!.startTime + i * 60_000, o: String(o), h: String(Math.max(o, v) * 1.0005), l: String(Math.min(o, v) * 0.9995), c: String(v) }); }
+      return out as T;
     }
   }
   const res = await fetch(INFO, {
@@ -53,11 +58,11 @@ export function pickInterval(ageMs: number): [string, number] {
 
 export async function getCandles(coin: string, startTime: number, endTime = Date.now()): Promise<Candle[]> {
   const [interval] = pickInterval(endTime - startTime);
-  const raw = await info<{ t: number; h: string; l: string }[]>({
+  const raw = await info<{ t: number; o: string; h: string; l: string; c: string }[]>({
     type: "candleSnapshot",
     req: { coin, interval, startTime, endTime },
   });
-  return raw.map((c) => ({ t: c.t, h: Number(c.h), l: Number(c.l) }));
+  return raw.map((c) => ({ t: c.t, o: Number(c.o), h: Number(c.h), l: Number(c.l), c: Number(c.c) }));
 }
 
 export const MARKETS = ["BTC", "ETH", "SOL", "HYPE", "XRP", "DOGE", "SUI", "BNB"];

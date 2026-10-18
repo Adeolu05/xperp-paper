@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { MARKETS } from "@/lib/hl";
-import { fetchMids as getMids } from "@/lib/client";
+import { fetchCandles, fetchMids as getMids } from "@/lib/client";
+import PriceChart from "./PriceChart";
+import type { Candle } from "@/lib/position";
 import { checkDraft, fmtPrice, liqPrice, type Side } from "@/lib/position";
 import { parseCall } from "@/lib/parse";
 
@@ -21,6 +23,17 @@ export default function OpenForm() {
   const [err, setErr] = useState<string | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
   const [copied, setCopied] = useState(false);
+  const [candles, setCandles] = useState<Candle[]>([]);
+
+  // Last hour of the selected market, so you see where your levels sit before opening.
+  useEffect(() => {
+    let alive = true;
+    const load = () => fetchCandles(coin, Date.now() - 3_600_000).then((c) => { if (alive) setCandles(c); }).catch(() => {});
+    setCandles([]);
+    load();
+    const id = setInterval(load, 30_000);
+    return () => { alive = false; clearInterval(id); };
+  }, [coin]);
 
   useEffect(() => {
     const tick = () => getMids().then(setMids).catch(() => {});
@@ -102,6 +115,20 @@ export default function OpenForm() {
         <div className="field"><label htmlFor="tp">Take profit</label><input id="tp" inputMode="decimal" placeholder="none" value={tp} onChange={(e) => setTp(e.target.value)} /></div>
         <div className="field"><label htmlFor="sl">Stop loss</label><input id="sl" inputMode="decimal" placeholder="none" value={sl} onChange={(e) => setSl(e.target.value)} /></div>
       </div>
+
+      {price > 0 && (
+        <div className="panel" style={{ padding: 10 }}>
+          <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>{coin} · last hour · your levels</div>
+          <PriceChart
+            candles={candles}
+            live={price}
+            levels={{ entry: price, tp: draft.tp, sl: draft.sl, liq }}
+            side={side}
+            leverage={lev}
+            height={170}
+          />
+        </div>
+      )}
 
       <div className="preview-kv">
         <div className="kv"><div className="k">Entry (live)</div><div className="v">{price ? fmtPrice(price) : "…"}</div></div>

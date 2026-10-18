@@ -47,8 +47,10 @@ export interface Outcome {
 
 export interface Candle {
   t: number; // open time ms
+  o: number;
   h: number;
   l: number;
+  c: number;
 }
 
 /**
@@ -78,7 +80,7 @@ export function resolveOutcome(p: Position, candles: Candle[]): Outcome {
 
 /** Check a single live price against the levels (for instant updates between candle refreshes). */
 export function liveOutcome(p: Position, price: number): Outcome {
-  return resolveOutcome(p, [{ t: Date.now(), h: price, l: price }]);
+  return resolveOutcome(p, [{ t: Date.now(), o: price, h: price, l: price, c: price }]);
 }
 
 export interface Draft {

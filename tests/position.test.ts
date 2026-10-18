@@ -17,25 +17,25 @@ test("liquidation sits below entry for longs, above for shorts", () => {
 
 test("resolveOutcome: liquidation beats a stop placed beyond it", () => {
   // 50x long liq ~78,400; stop at 75,000 never fills
-  const o = resolveOutcome(base, [{ t: 2000, h: 80100, l: 78000 }]);
+  const o = resolveOutcome(base, [{ t: 2000, o: 78000, h: 80100, l: 78000, c: 80100 }]);
   assert.equal(o.status, "liq");
 });
 
 test("resolveOutcome: TP hit first", () => {
   const p = { ...base, l: 5, x: 76000 };
-  const o = resolveOutcome(p, [{ t: 2000, h: 85000, l: 79000 }, { t: 3000, h: 91000, l: 84000 }]);
+  const o = resolveOutcome(p, [{ t: 2000, o: 79000, h: 85000, l: 79000, c: 85000 }, { t: 3000, o: 84000, h: 91000, l: 84000, c: 91000 }]);
   assert.equal(o.status, "tp");
   assert.equal(o.exitPrice, 90000);
 });
 
 test("resolveOutcome: stop and target in one candle -> stop wins", () => {
   const p = { ...base, l: 5, x: 76000 };
-  assert.equal(resolveOutcome(p, [{ t: 2000, h: 91000, l: 75000 }]).status, "sl");
+  assert.equal(resolveOutcome(p, [{ t: 2000, o: 75000, h: 91000, l: 75000, c: 91000 }]).status, "sl");
 });
 
 test("resolveOutcome ignores candles before open", () => {
   const p = { ...base, l: 5, x: 76000 };
-  assert.equal(resolveOutcome(p, [{ t: 500, h: 99000, l: 1 }]).status, "open");
+  assert.equal(resolveOutcome(p, [{ t: 500, o: 1, h: 99000, l: 1, c: 99000 }]).status, "open");
 });
 
 test("checkDraft rejects TP on wrong side and warns on stop past liq", () => {

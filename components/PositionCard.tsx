@@ -6,24 +6,28 @@ import { HL_WS } from "@/lib/hl";
 import { fetchCandles as getCandles, fetchMids as getMids } from "@/lib/client";
 import {
   fmtAgo, fmtPct, fmtPrice, fmtUsd, liqPrice, liveOutcome, pnlPct, pnlUsd, resolveOutcome, sideName,
-  type Outcome, type Position,
+  type Candle, type Outcome, type Position,
 } from "@/lib/position";
+import PriceChart from "./PriceChart";
 
 export default function PositionCard({ position: p, embed = false, pageUrl }: { position: Position; embed?: boolean; pageUrl?: string }) {
   const [price, setPrice] = useState<number | null>(null);
   const [outcome, setOutcome] = useState<Outcome>({ status: "open" });
   const [now, setNow] = useState(() => Date.now());
   const [conn, setConn] = useState<"live" | "poll" | "off">("off");
+  const [candles, setCandles] = useState<Candle[]>([]);
   const checked = useRef(false);
 
-  // 1) Resolve history once: did TP/SL/liq already hit since the open?
+  // 1) History: did TP/SL/liq already hit since the open? Also feeds the chart. Refreshes each minute.
   useEffect(() => {
     let alive = true;
-    getCandles(p.c, p.ts)
-      .then((cs) => { if (alive) setOutcome(resolveOutcome(p, cs)); })
+    const load = () => getCandles(p.c, Math.min(p.ts, Date.now() - 3_600_000))
+      .then((cs) => { if (!alive) return; setCandles(cs); setOutcome((o) => (o.status === "open" ? resolveOutcome(p, cs) : o)); })
       .catch(() => {})
       .finally(() => { checked.current = true; });
-    return () => { alive = false; };
+    load();
+    const id = setInterval(load, 60_000);
+    return () => { alive = false; clearInterval(id); };
   }, [p]);
 
   // 2) Live price: websocket with polling fallback.
@@ -105,6 +109,17 @@ export default function PositionCard({ position: p, embed = false, pageUrl }: { 
         </div>
       </div>
 
+      <PriceChart
+        candles={candles}
+        live={closed ? null : price}
+        levels={{ entry: p.e, tp: p.t, sl: p.x, liq }}
+        side={p.s}
+        leverage={p.l}
+        openTs={p.ts}
+        exit={closed && outcome.exitPrice && outcome.exitTime ? { price: outcome.exitPrice, time: outcome.exitTime } : null}
+        height={embed ? 104 : 200}
+      />
+
       <div className="levels">
         <div className="bar"><div className="marker" style={{ left: `${markerPct}%` }} /></div>
         <div className="bar-labels">
@@ -114,7 +129,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl }: { 
         </div>
       </div>
 
-      <div className="stats">
+      <div className="stats" hidden={embed}>
         <div className="kv"><div className="k">Liquidation</div><div className="v down">{fmtPrice(liq)}</div></div>
         <div className="kv"><div className="k">Size</div><div className="v">${(p.m * p.l).toLocaleString("en-US")}</div></div>
         <div className="kv"><div className="k">{closed ? "Held" : "Open for"}</div><div className="v">{fmtAgo(elapsed)}</div></div>
