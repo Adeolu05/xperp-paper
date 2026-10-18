@@ -19,6 +19,7 @@ interface Props {
   height?: number; // omit to fill the parent (parent needs a real height)
   mode?: "line" | "candles"; // candles for the trading terminal, line for compact cards
   zoom?: boolean; // fit the range to the price action only; far levels are pinned to the edges
+  fill?: boolean; // shade profit/loss against entry (off when there's no position yet)
 }
 
 /** Short axis label: 86,471 / 2,412.1 / 0.0795 */
@@ -33,7 +34,7 @@ function cssVar(name: string, fallback: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-export default function PriceChart({ candles, live, levels, side, leverage, openTs, exit, height, mode = "line", zoom = false }: Props) {
+export default function PriceChart({ candles, live, levels, side, leverage, openTs, exit, height, mode = "line", zoom = false, fill = true }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -49,7 +50,7 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
       g.clearRect(0, 0, W, H);
 
       const up = cssVar("--up", "#22c55e"), down = cssVar("--down", "#ef4444"), muted = cssVar("--muted", "#8b93a7");
-      const fg = cssVar("--fg", "#e8ebf2"), line = cssVar("--line", "#242a38"), accent = cssVar("--accent", "#f5b544");
+      const fg = cssVar("--fg", "#e8ebf2"), line = cssVar("--grid", "#1a221f"), accent = cssVar("--accent", "#2ef2a2");
       const mono = `11px ${cssVar("--font-mono", "ui-monospace, monospace")}`;
 
       // Series: candle closes, then the live price as the last point.
@@ -102,12 +103,14 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
       // Fill vs entry
       const yE = Y(levels.entry);
       const path = () => { g.beginPath(); g.moveTo(X(pts[0].t), Y(pts[0].p)); for (const d of pts) g.lineTo(X(d.t), Y(d.p)); };
+      if (fill) {
       g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, Math.max(0, yE - y0)); g.clip();
       path(); g.lineTo(X(t1), yE); g.lineTo(X(t0), yE); g.closePath();
       g.fillStyle = (side === 1 ? up : down) + (mode === "candles" ? "14" : "33"); g.fill(); g.restore();
       g.save(); g.beginPath(); g.rect(x0, yE, x1 - x0, Math.max(0, y1 - yE)); g.clip();
       path(); g.lineTo(X(t1), yE); g.lineTo(X(t0), yE); g.closePath();
       g.fillStyle = (side === 1 ? down : up) + (mode === "candles" ? "14" : "33"); g.fill(); g.restore();
+      }
 
       // Level lines
       const pinned: { label: string; color: string; above: boolean }[] = [];
@@ -129,7 +132,7 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
       for (const t of pinned) {
         g.font = mono; g.textBaseline = "middle"; g.textAlign = "right";
         const w = g.measureText(t.label).width + 12, y = t.above ? y0 + 9 + ta * 16 : y1 - 9 - tb * 16;
-        g.fillStyle = cssVar("--panel", "#161a24"); g.fillRect(x1 - w, y - 8, w, 16);
+        g.fillStyle = cssVar("--surface", "#0c1210"); g.fillRect(x1 - w, y - 8, w, 16);
         g.strokeStyle = t.color; g.lineWidth = 1; g.strokeRect(x1 - w + 0.5, y - 7.5, w - 1, 15);
         g.fillStyle = t.color; g.fillText(`${t.above ? "▲" : "▼"} ${t.label}`, x1 - 6, y);
         if (t.above) ta++; else tb++;
@@ -155,7 +158,7 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
       if (openTs != null && openTs >= t0 && openTs <= t1) {
         const x = X(openTs);
         g.strokeStyle = accent; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); g.setLineDash([]);
-        g.fillStyle = accent; g.textAlign = "left"; g.textBaseline = "top"; g.fillText("open", x + 3, y0);
+        g.fillStyle = accent; g.beginPath(); g.arc(x, y1, 3, 0, Math.PI * 2); g.fill();
       }
 
       // Last point
@@ -171,7 +174,7 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
     const ro = new ResizeObserver(draw);
     ro.observe(cv);
     return () => ro.disconnect();
-  }, [candles, live, levels, side, leverage, openTs, exit, height, mode, zoom]);
+  }, [candles, live, levels, side, leverage, openTs, exit, height, mode, zoom, fill]);
 
   return <canvas ref={ref} className="chart" style={{ width: "100%", height: height ?? "100%", display: "block" }} aria-label="Price chart with entry, take profit, stop loss and liquidation levels" />;
 }

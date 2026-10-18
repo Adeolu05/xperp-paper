@@ -93,41 +93,50 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
   const refPrice = closed ? (outcome.exitPrice as number) : price;
   const pct = refPrice != null ? pnlPct(p, refPrice) : null;
   const usd = refPrice != null ? pnlUsd(p, refPrice) : null;
-  const tone = pct == null ? "" : pct >= 0 ? "up" : "down";
 
   const lo = p.s === 1 ? (p.x ?? liq) : (p.t ?? p.e * (1 - 1 / p.l));
   const hi = p.s === 1 ? (p.t ?? p.e * (1 + 1 / p.l)) : (p.x ?? liq);
   const markerPct = refPrice == null ? 50 : Math.min(100, Math.max(0, ((refPrice - lo) / (hi - lo)) * 100));
-  const leftLabel = p.s === 1 ? ["Stop", p.x] : ["Target", p.t];
-  const rightLabel = p.s === 1 ? ["Target", p.t] : ["Stop", p.x];
   const statusText = { open: "Open", tp: "Target hit", sl: "Stopped out", liq: "Liquidated" }[outcome.status];
   const elapsed = (closed && outcome.exitTime ? outcome.exitTime : now) - p.ts;
   const tailHref = `/?tail=${encodeURIComponent(shareRef ?? "")}`;
   const fadeHref = `/?fade=${encodeURIComponent(shareRef ?? "")}`;
   const other = sideName(p.s === 1 ? -1 : 1);
 
+  const win = (pct ?? 0) >= 0;
+  const side = sideName(p.s);
+  const opened = new Date(p.ts).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+
   return (
-    <article className={`card${embed ? " embed" : ""}`} aria-live="polite">
+    <article className={`card ${win ? "win" : "loss"} ${side}${embed ? " embed" : ""}`} aria-live="polite">
       <header className="card-head">
-        <div>
-          <div className="pair">
-            <CoinIcon coin={p.c} size={embed ? 24 : 30} />
-            <span className="coin">{p.c}</span>
-            <span className={`side ${sideName(p.s)}`}>{sideName(p.s).toUpperCase()} {p.l}x</span>
-            {p.tl && <span className="tailtag">{p.fd ? "fade" : "tail"}</span>}
-          </div>
-          <div className="by">{p.by ? `@${p.by} · ` : ""}paper · {new Date(p.ts).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</div>
-        </div>
-        <span className={`status ${outcome.status}`}><span className="dot" />{statusText}</span>
+        <span className="brandmark"><span className="brand-dot" />xPerp</span>
+        <span className="card-chips">
+          {p.tl && <span className="tailtag">{p.fd ? "fade" : "tail"}</span>}
+          <span className={`side ${side}`}><Tri up={p.s === 1} />{side.toUpperCase()} {p.l}x</span>
+          <span className={`status ${outcome.status}`}><span className="dot" />{statusText}</span>
+        </span>
       </header>
 
-      <div className="pnl">
-        <div className={`big ${tone}`}>{pct == null ? "—" : fmtPct(pct)}</div>
-        <div className="sub">
-          {usd == null ? "waiting for price" : `${fmtUsd(usd)} on $${p.m.toLocaleString("en-US")}`}
-          {!closed && price != null && <> · <b className={`mark ${tone} ${flash ? `flash-${flash}` : ""}`}>{fmtPrice(price)}</b></>}
-          {closed && <> · exit {fmtPrice(outcome.exitPrice as number)}</>}
+      <div className="ident">
+        <span className="ident-logo"><CoinIcon coin={p.c} size={embed ? 34 : 64} /></span>
+        <div className="ident-text">
+          <span className="coin">{p.c}</span>
+          <span className="by">{p.by && <b>@{p.by}</b>} entry <span className="num">{fmtPrice(p.e)}</span>{!embed && <span className="muted"> · {opened}</span>}</span>
         </div>
+      </div>
+
+      <div className="pnlbox">
+        <span className="pnl-label">{closed ? statusText : "Live PnL"}</span>
+        <div className="pnl-row">
+          <span className="big">{pct == null ? "—" : fmtPct(pct)}</span>
+          {pct != null && <Arrow up={win} />}
+        </div>
+        <span className="sub">
+          {usd == null ? "waiting for price" : `${fmtUsd(usd)} on $${p.m.toLocaleString("en-US")} · paper`}
+          {!closed && price != null && <> · mark <b className={`mark ${flash ? `flash-${flash}` : ""}`}>{fmtPrice(price)}</b></>}
+          {closed && <> · exit {fmtPrice(outcome.exitPrice as number)}</>}
+        </span>
       </div>
 
       <div className="chart-row">
@@ -145,30 +154,35 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         />
       </div>
 
-      <div className="levels">
-        <div className="bar"><div className="marker" style={{ left: `${markerPct}%` }} /></div>
-        <div className="bar-labels">
-          <span>{leftLabel[0]}<b>{leftLabel[1] == null ? "none" : fmtPrice(leftLabel[1] as number)}</b></span>
-          <span>Entry<b>{fmtPrice(p.e)}</b></span>
-          <span>{rightLabel[0]}<b>{rightLabel[1] == null ? "none" : fmtPrice(rightLabel[1] as number)}</b></span>
-        </div>
+      <div className="levelrow">
+        <div><span className="k">Target</span><span className="v up">{p.t ? fmtPrice(p.t) : "none"}</span></div>
+        <div><span className="k">Stop</span><span className="v down">{p.x ? fmtPrice(p.x) : "none"}</span></div>
+        <div><span className="k">Liq</span><span className="v">{fmtPrice(liq)}</span></div>
+        {!embed && <div><span className="k">{closed ? "Held" : "Open for"}</span><span className="v">{fmtAgo(elapsed)}</span></div>}
       </div>
 
-      <div className="stats" hidden={embed}>
-        <div className="kv"><div className="k">Liquidation</div><div className="v down">{fmtPrice(liq)}</div></div>
-        <div className="kv"><div className="k">Size</div><div className="v">${(p.m * p.l).toLocaleString("en-US")}</div></div>
-        <div className="kv"><div className="k">{closed ? "Held" : "Open for"}</div><div className="v">{fmtAgo(elapsed)}</div></div>
-        <div className="kv"><div className="k">Feed</div><div className="v">{conn === "live" ? "HL live" : conn === "poll" ? "HL 3s" : "…"}</div></div>
-      </div>
+      <div className="progress" aria-hidden="true"><div className="track"><div className="marker" style={{ left: `${markerPct}%` }} /></div></div>
 
-      <footer className="card-foot">
-        <span>{p.src === "x" && p.ref ? <a href={p.ref} target="_blank" rel="noreferrer">called on X</a> : "paper · no real money"}</span>
-        <span className="foot-actions">
-          {embed && pageUrl && <a className="linkbtn" href={pageUrl} target="_blank" rel="noreferrer">Open ↗</a>}
-          {shareRef && !closed && <a className={`tailbtn ${sideName(p.s)}`} href={tailHref} target={embed ? "_blank" : undefined} rel="noreferrer">Tail {sideName(p.s)}</a>}
-          {shareRef && !closed && <a className={`tailbtn fade ${other}`} href={fadeHref} target={embed ? "_blank" : undefined} rel="noreferrer">Fade {other}</a>}
-        </span>
+      <footer className="card-actions">
+        {shareRef && !closed && <a className={`act tail ${side}`} href={tailHref} target={embed ? "_blank" : undefined} rel="noreferrer"><Arrow up={p.s === 1} />Tail {side}</a>}
+        {shareRef && !closed && <a className={`act fade ${other}`} href={fadeHref} target={embed ? "_blank" : undefined} rel="noreferrer">Fade {other}</a>}
+        {embed && pageUrl && <a className="act ghost" href={pageUrl} target="_blank" rel="noreferrer"><CopyIcon />Open live card</a>}
+        {!embed && <span className="foot-note">{p.src === "x" && p.ref ? <a href={p.ref} target="_blank" rel="noreferrer">Called on X</a> : `Paper position · ${conn === "live" ? "live feed" : conn === "poll" ? "3s feed" : "connecting"}`}</span>}
       </footer>
     </article>
   );
+}
+
+function Arrow({ up }: { up: boolean }) {
+  return (
+    <svg className="arrow" width="1em" height="1em" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={up ? "M7 17 L17 7 M9 7 H17 V15" : "M7 7 L17 17 M17 9 V17 H9"} stroke="currentColor" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+function Tri({ up }: { up: boolean }) {
+  return <svg width="10" height="9" viewBox="0 0 16 14" aria-hidden="true"><path d={up ? "M8 1 L15 13 H1 Z" : "M8 13 L15 1 H1 Z"} fill="currentColor" /></svg>;
+}
+function CopyIcon() {
+  return <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="3" stroke="currentColor" strokeWidth="2" fill="none" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" stroke="currentColor" strokeWidth="2" fill="none" /></svg>;
 }

@@ -184,7 +184,7 @@ export default function Terminal() {
             <span className="muted" style={{ fontSize: 12 }}>{coin} · Hyperliquid · your draft levels shown</span>
           </div>
           <div className="chartbox">
-            <PriceChart candles={candles} live={price || null} levels={{ entry: price || 1, tp: draft.tp, sl: draft.sl, liq }} side={side} leverage={lev} mode="candles" zoom />
+            <PriceChart candles={candles} live={price || null} levels={{ entry: price || 1, tp: draft.tp, sl: draft.sl, liq }} side={side} leverage={lev} mode="candles" zoom fill={false} />
           </div>
         </section>
 

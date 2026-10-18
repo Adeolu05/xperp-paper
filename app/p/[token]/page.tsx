@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Nav from "@/components/Nav";
 import { notFound } from "next/navigation";
 import PositionCard from "@/components/PositionCard";
 import { fmtPrice, sideName } from "@/lib/position";
@@ -39,18 +40,15 @@ export default async function PositionPage({ params }: Props) {
   const url = `${base}/p/${token}`;
 
   return (
-    <main className="wrap" style={{ maxWidth: 640 }}>
-      <nav className="topbar">
-        <Link href="/" className="brand"><span className="brand-dot" />xPerp Paper</Link>
-        <Link href="/" className="badge" style={{ textDecoration: "none" }}>open your own</Link>
-      </nav>
+    <main className="wrap" style={{ maxWidth: 680 }}>
+      <Nav />
       {!r.verified && <div className="unverified" style={{ marginBottom: 12 }}>This link's signature doesn't match. Its numbers may have been edited. Don't trust it.</div>}
       <PositionCard position={r.position} shareRef={token} />
-      <div className="share" style={{ marginTop: 16 }}>
+      <div className="panel share" style={{ marginTop: 16, padding: 14 }}>
         <input readOnly value={url} aria-label="Share link" />
         <div className="actions">
-          <a className="btn" href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}`} target="_blank" rel="noreferrer">Post on X</a>
-          <Link className="btn ghost" href="/">Open your own</Link>
+          <a className="btn sm" href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}`} target="_blank" rel="noreferrer">Post on X</a>
+          <Link className="btn ghost sm" href="/">Open your own call</Link>
         </div>
       </div>
     </main>
