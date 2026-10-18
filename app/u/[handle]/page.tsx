@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Nav from "@/components/Nav";
+import Avatar from "@/components/Avatar";
 import CoinIcon from "@/components/CoinIcon";
-import { computeStats, loadCalls } from "@/lib/profile";
+import { computeStats, loadCalls, type CallRow } from "@/lib/profile";
+import { isVerified } from "@/lib/stats";
 import { storeEnabled } from "@/lib/store";
 import { fmtAgo, fmtPct, fmtPrice, sideName } from "@/lib/position";
 import { baseUrl } from "@/lib/url";
@@ -11,6 +13,8 @@ export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ handle: string }> };
 const clean = (h: string) => h.replace(/^@/, "").replace(/[^\w]/g, "").slice(0, 32).toLowerCase();
+const BOT = process.env.NEXT_PUBLIC_BOT_HANDLE ?? "xPerpBot";
+const STATUS: Record<CallRow["status"], string> = { open: "Open", tp: "Target hit", sl: "Stopped", liq: "Liquidated" };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const handle = clean((await params).handle);
@@ -30,7 +34,12 @@ export default async function Profile({ params }: Props) {
   const handle = clean((await params).handle);
   const enabled = storeEnabled();
   const calls = enabled ? await loadCalls(handle) : [];
-  const s = computeStats(handle, calls);
+  const verifiedRows = calls.filter(isVerified);
+  const webRows = calls.filter((c) => !isVerified(c));
+  // Stats come from bot-verified calls. With none, show the web calls but say so plainly.
+  const statRows = verifiedRows.length ? verifiedRows : webRows;
+  const unverifiedStats = verifiedRows.length === 0 && webRows.length > 0;
+  const s = computeStats(handle, statRows);
   const openRows = calls.filter((c) => c.status === "open");
   const closedRows = calls.filter((c) => c.status !== "open");
 
@@ -39,24 +48,31 @@ export default async function Profile({ params }: Props) {
       <Nav />
       <header className="profile-head">
         <div className="profile-id">
-          <div className="avatar">{handle.slice(0, 2).toUpperCase()}</div>
+          <Avatar handle={handle} />
           <div>
             <h1 className="handle">@{handle}</h1>
             <div className="profile-sub">
-              {s.calls === 0 ? "No calls yet." : <>{s.calls} call{s.calls === 1 ? "" : "s"} since {s.firstCall ? fmtAgo(Date.now() - s.firstCall) : "—"} ago, {s.longs} long and {s.shorts} short{s.favouriteCoin ? <>, mostly {s.favouriteCoin}</> : null}.</>}
+              {calls.length === 0 ? "No calls yet." : <>{calls.length} call{calls.length === 1 ? "" : "s"} since {s.firstCall ? fmtAgo(Date.now() - s.firstCall) : "—"} ago, {s.longs} long and {s.shorts} short{s.favouriteCoin ? <>, mostly {s.favouriteCoin}</> : null}.</>}
+              {" "}<a className="xlink" href={`https://x.com/${handle}`} target="_blank" rel="noreferrer">x.com/{handle}</a>
+            </div>
+            <div className="proof">
+              <span className="src x">{verifiedRows.length} via @{BOT}</span>
+              {webRows.length > 0 && <span className="src web">{webRows.length} via web, unverified</span>}
             </div>
           </div>
         </div>
         <dl className="profile-stats">
-          <div><dt>Win rate</dt><dd className={`num ${s.winRate == null ? "" : s.winRate >= 0.5 ? "up" : "down"}`}>{s.winRate == null ? "—" : `${Math.round(s.winRate * 100)}%`}<small>{s.wins}W {s.losses}L</small></dd></div>
+          <div><dt>Win rate</dt><dd className="num">{s.winRate == null ? "—" : `${Math.round(s.winRate * 100)}%`}<small>{s.wins}W {s.losses}L</small></dd></div>
           <div><dt>Avg return</dt><dd className={`num ${pctClass(s.avgReturn)}`}>{s.avgReturn == null ? "—" : fmtPct(s.avgReturn)}<small>per closed call</small></dd></div>
-          <div><dt>Total return</dt><dd className={`num ${pctClass(s.totalReturn)}`}>{s.totalReturn == null ? "—" : fmtPct(s.totalReturn)}<small>closed calls, equal margin</small></dd></div>
+          <div><dt>Total return</dt><dd className={`num ${pctClass(s.totalReturn)}`}>{s.totalReturn == null ? "—" : fmtPct(s.totalReturn)}<small>as if every call risked $100</small></dd></div>
           <div><dt>Open</dt><dd className="num">{s.open}<small>live right now</small></dd></div>
           <div><dt>Avg leverage</dt><dd className="num">{s.avgLeverage == null ? "—" : `${s.avgLeverage.toFixed(0)}x`}<small>{s.streak ? `${s.streak.n} ${s.streak.kind}${s.streak.n === 1 ? "" : s.streak.kind === "win" ? "s" : "es"} in a row` : "no closed calls"}</small></dd></div>
         </dl>
       </header>
 
-      {!enabled && <div className="note warn" style={{ marginTop: 12 }}>Caller history isn't switched on for this deployment yet, so there's nothing to show here.</div>}
+      {unverifiedStats && <div className="note warn unver">These numbers come from calls opened on the site with a typed handle, so they can't be tied to @{handle} on X. Calls tweeted at @{BOT} are verified and rank on the leaderboard.</div>}
+      {!enabled && <div className="empty">No history here yet. If that's you: tweet <b>@{BOT} long BTC 20x tp 90k sl 75k</b> and it lands on this page.</div>}
+      {enabled && calls.length === 0 && <div className="empty">No calls from @{handle} yet. If that's you: tweet <b>@{BOT} long BTC 20x tp 90k sl 75k</b> and it lands here with a live card.</div>}
 
       {(s.best || s.worst) && (
         <div className="bw">
@@ -65,27 +81,28 @@ export default async function Profile({ params }: Props) {
         </div>
       )}
 
-      {[["Open positions", openRows], ["Closed calls", closedRows]].map(([title, rows]) => (
-        <section key={title as string} className="panel calls" style={{ marginTop: 12 }}>
-          <div className="tabs"><h2 className="tabh">{title as string} <span className="count">{(rows as typeof calls).length}</span></h2></div>
-          {(rows as typeof calls).length === 0
-            ? <div className="empty">{title === "Open positions" ? "Nothing open right now." : "Nothing has hit a target or stop yet."}</div>
+      {([["Open calls", openRows], ["Settled calls", closedRows]] as const).map(([title, rows]) => (
+        <section key={title} className="panel calls" style={{ marginTop: 12 }}>
+          <div className="tabs"><h2 className="tabh">{title} <span className="count">{rows.length}</span></h2></div>
+          {rows.length === 0
+            ? <div className="empty">{title === "Open calls" ? "Nothing open right now." : "Nothing has hit a target or stop yet."}</div>
             : (
               <div className="tablewrap">
                 <table>
-                  <thead><tr><th>Market</th><th>Side</th><th>Entry</th><th>{title === "Open positions" ? "Live" : "Exit"}</th><th>PnL</th><th>TP</th><th>SL</th><th>Opened</th><th>Status</th></tr></thead>
+                  <thead><tr><th>Market</th><th>Side</th><th>PnL</th><th>Status</th><th>Via</th><th>Age</th><th>Entry</th><th>{title === "Open calls" ? "Mark" : "Exit"}</th><th className="hide-sm">Target</th><th className="hide-sm">Stop</th></tr></thead>
                   <tbody>
-                    {(rows as typeof calls).map((r) => (
+                    {rows.map((r) => (
                       <tr key={r.id}>
                         <td><Link href={`/p/${r.id}`} className="mcoin rowlink"><CoinIcon coin={r.position.c} size={18} /><b>{r.position.c}</b></Link></td>
                         <td><span className={`side ${sideName(r.position.s)}`}>{sideName(r.position.s).toUpperCase()} {r.position.l}x</span></td>
+                        <td className={`num ${pctClass(r.pnlPct)}`}><b>{r.pnlPct == null ? "…" : fmtPct(r.pnlPct)}</b></td>
+                        <td><span className={`status ${r.status}`}><span className="dot" />{STATUS[r.status]}</span></td>
+                        <td>{isVerified(r) ? (r.position.ref ? <a className="src x" href={r.position.ref} target="_blank" rel="noreferrer">X</a> : <span className="src x">X</span>) : <span className="src web">web</span>}</td>
+                        <td className="num muted">{fmtAgo(Date.now() - r.position.ts)}</td>
                         <td className="num">{fmtPrice(r.position.e)}</td>
                         <td className="num">{r.exitPrice ? fmtPrice(r.exitPrice) : r.markPrice ? fmtPrice(r.markPrice) : "…"}</td>
-                        <td className={`num ${pctClass(r.pnlPct)}`}>{r.pnlPct == null ? "…" : fmtPct(r.pnlPct)}</td>
-                        <td className="num muted">{r.position.t ? fmtPrice(r.position.t) : "—"}</td>
-                        <td className="num muted">{r.position.x ? fmtPrice(r.position.x) : "—"}</td>
-                        <td className="num muted">{fmtAgo(Date.now() - r.position.ts)} ago</td>
-                        <td><span className={`status ${r.status}`}><span className="dot" />{{ open: "Open", tp: "Target", sl: "Stopped", liq: "Liq" }[r.status]}</span></td>
+                        <td className="num muted hide-sm">{r.position.t ? fmtPrice(r.position.t) : "—"}</td>
+                        <td className="num muted hide-sm">{r.position.x ? fmtPrice(r.position.x) : "—"}</td>
                       </tr>
                     ))}
                   </tbody>

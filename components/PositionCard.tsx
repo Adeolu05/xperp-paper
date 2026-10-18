@@ -3,7 +3,7 @@
 // Price over Hyperliquid's websocket; 1-minute candles that keep forming from the ticks.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchCandles as getCandles } from "@/lib/client";
-import { feedLabel, useLivePrices, useTween } from "@/lib/live";
+import { useLivePrices, useTween } from "@/lib/live";
 import {
   fmtAgo, fmtPct, fmtPrice, fmtUsd, liqPrice, liveOutcome, pnlPct, pnlUsd, resolveOutcome, sideName,
   normalizeTheme, type Candle, type Outcome, type Position,
@@ -19,7 +19,7 @@ export interface Draft { candles: Candle[]; price: number | null; chartHeight?: 
 
 /** `draft` turns the card into the live preview on the trade page: candles and price come from
  *  the parent, nothing is fetched, no actions. Everything else renders exactly as it will on X. */
-export default function PositionCard({ position: p, embed = false, pageUrl, shareRef, draft }: { position: Position; embed?: boolean; pageUrl?: string; shareRef?: string; draft?: Draft }) {
+export default function PositionCard({ position: p, embed = false, pageUrl, shareRef, draft, tails = 0 }: { position: Position; embed?: boolean; pageUrl?: string; shareRef?: string; draft?: Draft; tails?: number }) {
   const [price, setPrice] = useState<number | null>(null);
   const [flash, setFlash] = useState<"up" | "down" | "">("");
   const [outcome, setOutcome] = useState<Outcome>({ status: "open" });
@@ -107,7 +107,10 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
   const fadeHref = `/trade?fade=${encodeURIComponent(shareRef ?? "")}`;
   const other = sideName(p.s === 1 ? -1 : 1);
 
+  // Three tones, not two: flat (|pnl| < 0.01%) and "no price yet" are graphite, not green.
+  const flat = pct == null || Math.abs(pct) < 0.01;
   const win = (pct ?? 0) >= 0;
+  const toneClass = flat ? "flat" : win ? "win" : "loss";
   const side = sideName(p.s);
   const theme = normalizeTheme(p.th) ?? normalizeTheme(process.env.NEXT_PUBLIC_CARD_THEME) ?? "dark";
   const [field, setField] = useState("");
@@ -115,12 +118,15 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
   const opened = new Date(p.ts).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
   return (
-    <article className={`card ${win ? "win" : "loss"} ${side}${embed ? " embed" : ""}${draft ? " draft" : ""}`} data-theme={theme} aria-live={draft ? undefined : "polite"}>
+    <article className={`card ${toneClass} ${side}${embed ? " embed" : ""}${draft ? " draft" : ""}`} data-theme={theme} aria-live={draft ? undefined : "polite"}>
       {theme === "paper" && field && <pre className="ascii-bg" aria-hidden="true" suppressHydrationWarning>{field}</pre>}
       <header className="card-head">
         <span className="brandmark"><span className="brand-dot" />xPerp</span>
         <span className="card-chips">
           {p.tl && <span className="tailtag">{p.fd ? "fade" : "tail"}</span>}
+          {p.src === "x"
+            ? (p.ref ? <a className="src x" href={p.ref} target="_blank" rel="noreferrer" title="Opened by the bot from this tweet">on X</a> : <span className="src x">on X</span>)
+            : <span className="src web" title="Opened on the website with a typed handle. Not verified.">via web</span>}
           <span className={`side ${side}`}><Tri up={p.s === 1} />{side.toUpperCase()} {p.l}x</span>
           <span className={`status ${statusClass}`}><span className="dot" />{statusText}</span>
         </span>
@@ -138,7 +144,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         <span className="pnl-label">{closed ? statusText : "Live PnL"}</span>
         <div className="pnl-row">
           <span className="big">{pct == null ? "—" : fmtPct(pct)}</span>
-          {pct != null && <Arrow up={win} />}
+          {pct != null && !flat && <Arrow up={win} />}
         </div>
         <span className="sub">
           {usd == null ? "waiting for price" : `${fmtUsd(usd)} on $${p.m.toLocaleString("en-US")} paper`}
@@ -178,7 +184,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         {shareRef && !closed && <a className={`act tail ${side}`} href={tailHref} target={embed ? "_blank" : undefined} rel="noreferrer"><Arrow up={p.s === 1} /><span className="lbl">Tail {side}</span></a>}
         {shareRef && !closed && <a className={`act fade ${other}`} href={fadeHref} target={embed ? "_blank" : undefined} rel="noreferrer"><span className="lbl">Fade {other}</span></a>}
         {embed && pageUrl && <a className="act ghost" href={pageUrl} target="_blank" rel="noreferrer"><CopyIcon /><span className="lbl">Open live card</span></a>}
-        {!embed && !draft && <span className="foot-note">{p.src === "x" && p.ref ? <a href={p.ref} target="_blank" rel="noreferrer">Called on X</a> : `Paper position · ${feedLabel(feed)}`}</span>}
+        {!embed && !draft && <span className="foot-note">Paper position, {feed === "off" ? "connecting" : "live"}{tails > 0 ? ` · tailed ${tails}×` : ""}{p.src !== "x" ? " · handle typed on the site, not verified" : ""}</span>}
       </footer>
     </article>
   );

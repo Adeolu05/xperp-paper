@@ -31,7 +31,13 @@ export interface ProfileStats {
   firstCall: number | null;
   lastCall: number | null;
   streak: { kind: "win" | "loss"; n: number } | null;
+  verified: number;            // calls that came through the bot (src "x")
+  web: number;                 // calls opened on the site with a typed handle (unverified)
+  score: number | null;        // ranking: sum of closed returns, each call capped at +CAP (3 lucky 100x wicks can't buy the top)
 }
+
+export const CAP = 200;
+export const isVerified = (r: CallRow) => r.position.src === "x";
 
 export function computeStats(handle: string, rows: CallRow[]): ProfileStats {
   const closed = rows.filter((r) => r.status !== "open" && r.pnlPct != null);
@@ -50,9 +56,13 @@ export function computeStats(handle: string, rows: CallRow[]): ProfileStats {
     for (const r of closed) { if (((r.pnlPct as number) > 0 ? "win" : "loss") === kind) n++; else break; }
     streak = { kind, n };
   }
+  const score = closed.length ? closed.reduce((a, r) => a + Math.min(r.pnlPct as number, CAP), 0) : null;
   return {
     handle,
     calls: rows.length,
+    verified: rows.filter(isVerified).length,
+    web: rows.filter((r) => !isVerified(r)).length,
+    score,
     open: rows.length - closed.length,
     closed: closed.length,
     wins: wins.length,

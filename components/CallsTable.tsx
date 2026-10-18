@@ -49,7 +49,7 @@ export default function CallsTable({ mids }: { mids: Record<string, number> }) {
       {rows.length > 0 && (
         <div className="tablewrap">
           <table>
-            <thead><tr><th>Market</th><th>Side</th><th>Entry</th><th>Mark / exit</th><th>PnL</th><th>TP</th><th>SL</th><th>Caller</th><th>Age</th><th>Status</th></tr></thead>
+            <thead><tr><th>Market</th><th>Side</th><th>PnL</th><th>Status</th><th>Caller</th><th>Age</th><th>Entry</th><th>Mark / exit</th><th className="hide-sm">Target</th><th className="hide-sm">Stop</th></tr></thead>
             <tbody>
               {rows.map((r) => {
                 const p = r.position;
@@ -60,14 +60,14 @@ export default function CallsTable({ mids }: { mids: Record<string, number> }) {
                   <tr key={r.ref} onClick={() => (window.location.href = r.url)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && (window.location.href = r.url)}>
                     <td><span className="mcoin"><CoinIcon coin={p.c} size={18} /><b>{p.c}</b></span></td>
                     <td><span className={`side ${sideName(p.s)}`}>{sideName(p.s).toUpperCase()} {p.l}x</span></td>
+                    <td className={`mono ${pct == null ? "" : pct >= 0 ? "up" : "down"}`}><b>{pct == null ? "…" : fmtPct(pct)}</b></td>
+                    <td><span className={`status ${status}`}><span className="dot" />{{ open: "Open", tp: "Target hit", sl: "Stopped", liq: "Liquidated" }[status] ?? status}</span></td>
+                    <td className="muted">{p.by ? <a className="bylink" href={`/u/${p.by}`} onClick={(e) => e.stopPropagation()}>@{p.by}</a> : "anon"}{p.src === "x" ? <span className="src x">X</span> : <span className="src web">web</span>}</td>
+                    <td className="mono muted">{fmtAgo(now - p.ts)}</td>
                     <td className="mono">{fmtPrice(p.e)}</td>
                     <td className="mono">{mark ? fmtPrice(mark) : "…"}</td>
-                    <td className={`mono ${pct == null ? "" : pct >= 0 ? "up" : "down"}`}>{pct == null ? "…" : fmtPct(pct)}</td>
-                    <td className="mono muted">{p.t ? fmtPrice(p.t) : "—"}</td>
-                    <td className="mono muted">{p.x ? fmtPrice(p.x) : "—"}</td>
-                    <td className="muted">{p.by ? <a className="bylink" href={`/u/${p.by}`} onClick={(e) => e.stopPropagation()}>@{p.by}</a> : "anon"}</td>
-                    <td className="mono muted">{fmtAgo(now - p.ts)}</td>
-                    <td><span className={`status ${status}`}><span className="dot" />{{ open: "Open", tp: "Target", sl: "Stopped", liq: "Liq" }[status] ?? status}</span></td>
+                    <td className="mono muted hide-sm">{p.t ? fmtPrice(p.t) : "—"}</td>
+                    <td className="mono muted hide-sm">{p.x ? fmtPrice(p.x) : "—"}</td>
                   </tr>
                 );
               })}

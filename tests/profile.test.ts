@@ -28,3 +28,16 @@ test("computeStats: win rate, averages, best/worst, streak newest-first", () => 
   assert.deepEqual(s.streak, { kind: "win", n: 2 });
   assert.equal(s.longs, 4); assert.equal(s.shorts, 1);
 });
+
+test("computeStats: ranking score caps each call, counts verified vs web", () => {
+  const rows = [
+    mk(3, "BTC", 1, 100, "tp", 900),   // one lucky wick: counts as +200 toward score
+    mk(2, "ETH", 1, 10, "sl", -50),
+    mk(1, "SOL", 1, 5, "tp", 30),
+  ];
+  rows[0].position.src = "x";
+  const s = computeStats("coon", rows);
+  assert.equal(s.score, 200 - 50 + 30);
+  assert.equal(s.totalReturn, 900 - 50 + 30);
+  assert.equal(s.verified, 1); assert.equal(s.web, 2);
+});

@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import PositionCard from "@/components/PositionCard";
 import { fmtPrice, sideName } from "@/lib/position";
 import { resolveRef } from "@/lib/resolve";
+import { tailCount } from "@/lib/store";
 import { normalizeTheme } from "@/lib/position";
 import { baseUrl } from "@/lib/url";
 
@@ -39,12 +40,13 @@ export default async function PositionPage({ params }: Props) {
   if (!r) notFound();
   const base = await baseUrl();
   const url = `${base}/p/${token}`;
+  const tails = r.stored ? await tailCount(r.stored.id) : 0;
 
   return (
     <main className="wrap themed" style={{ maxWidth: 680 }} data-theme={normalizeTheme(r.position.th) ?? normalizeTheme(process.env.NEXT_PUBLIC_CARD_THEME) ?? "dark"}>
       <Nav />
       {!r.verified && <div className="unverified" style={{ marginBottom: 12 }}>This link's signature doesn't match. Its numbers may have been edited. Don't trust it.</div>}
-      <PositionCard position={r.position} shareRef={token} />
+      <PositionCard position={r.position} shareRef={token} tails={tails} />
       <div className="panel share" style={{ marginTop: 16, padding: 14 }}>
         <input readOnly value={url} aria-label="Share link" />
         <div className="actions">

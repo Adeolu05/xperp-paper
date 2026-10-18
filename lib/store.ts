@@ -52,6 +52,8 @@ export async function savePosition(token: string, position: Position): Promise<S
   await cmd("LTRIM", "recent", 0, 199);
   if (position.by) { await cmd("LPUSH", `by:${position.by.toLowerCase()}`, id); await cmd("SADD", "callers", position.by.toLowerCase()); }
   await cmd("SADD", "open", id);
+  // Tail / fade counter on the call this one copies (short ids only; tokens aren't stable keys).
+  if (position.tl && !position.tl.includes(".")) await cmd("INCR", `tails:${position.tl}`).catch(() => {});
   return rec;
 }
 
@@ -80,6 +82,12 @@ export async function callers(): Promise<string[]> {
 export async function openIds(): Promise<string[]> {
   if (!storeEnabled()) return [];
   return cmd<string[]>("SMEMBERS", "open");
+}
+
+export async function tailCount(id: string): Promise<number> {
+  if (!storeEnabled()) return 0;
+  const n = await cmd<string | number | null>("GET", `tails:${id}`).catch(() => null);
+  return Number(n ?? 0) || 0;
 }
 
 export async function getMany(ids: string[]): Promise<Stored[]> {
