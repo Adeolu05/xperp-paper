@@ -37,31 +37,31 @@ export default async function Profile({ params }: Props) {
   return (
     <main className="shell">
       <Nav />
-      <header className="profile-head panel">
+      <header className="profile-head">
         <div className="profile-id">
           <div className="avatar">{handle.slice(0, 2).toUpperCase()}</div>
           <div>
             <h1 className="handle">@{handle}</h1>
-            <div className="muted" style={{ fontSize: 14 }}>
-              {s.calls === 0 ? "No calls yet." : <>{s.calls} call{s.calls === 1 ? "" : "s"} · first {s.firstCall ? fmtAgo(Date.now() - s.firstCall) : "—"} ago · {s.longs} long / {s.shorts} short{s.favouriteCoin ? <> · mostly {s.favouriteCoin}</> : null}</>}
+            <div className="profile-sub">
+              {s.calls === 0 ? "No calls yet." : <>{s.calls} call{s.calls === 1 ? "" : "s"} since {s.firstCall ? fmtAgo(Date.now() - s.firstCall) : "—"} ago, {s.longs} long and {s.shorts} short{s.favouriteCoin ? <>, mostly {s.favouriteCoin}</> : null}.</>}
             </div>
           </div>
         </div>
         <dl className="profile-stats">
-          <div><dt>Win rate</dt><dd className={`num ${s.winRate == null ? "" : s.winRate >= 0.5 ? "up" : "down"}`}>{s.winRate == null ? "—" : `${Math.round(s.winRate * 100)}%`}</dd><small>{s.wins}W · {s.losses}L</small></div>
+          <div><dt>Win rate</dt><dd className={`num ${s.winRate == null ? "" : s.winRate >= 0.5 ? "up" : "down"}`}>{s.winRate == null ? "—" : `${Math.round(s.winRate * 100)}%`}</dd><small>{s.wins}W {s.losses}L</small></div>
           <div><dt>Avg return</dt><dd className={`num ${pctClass(s.avgReturn)}`}>{s.avgReturn == null ? "—" : fmtPct(s.avgReturn)}</dd><small>per closed call</small></div>
-          <div><dt>Total</dt><dd className={`num ${pctClass(s.totalReturn)}`}>{s.totalReturn == null ? "—" : fmtPct(s.totalReturn)}</dd><small>sum of closed, equal margin</small></div>
+          <div><dt>Total return</dt><dd className={`num ${pctClass(s.totalReturn)}`}>{s.totalReturn == null ? "—" : fmtPct(s.totalReturn)}</dd><small>closed calls, equal margin</small></div>
           <div><dt>Open</dt><dd className="num">{s.open}</dd><small>live right now</small></div>
           <div><dt>Avg leverage</dt><dd className="num">{s.avgLeverage == null ? "—" : `${s.avgLeverage.toFixed(0)}x`}</dd><small>{s.streak ? `${s.streak.n} ${s.streak.kind}${s.streak.n === 1 ? "" : s.streak.kind === "win" ? "s" : "es"} in a row` : "no closed calls"}</small></div>
         </dl>
       </header>
 
-      {!enabled && <div className="note warn" style={{ marginTop: 12 }}>Profiles need the store (Upstash env vars) to be configured.</div>}
+      {!enabled && <div className="note warn" style={{ marginTop: 12 }}>Caller history isn't switched on for this deployment yet, so there's nothing to show here.</div>}
 
       {(s.best || s.worst) && (
         <div className="bw">
-          {s.best && <Link href={`/p/${s.best.id}`} className="panel bwcard"><span className="k">Best call</span><span className={`v num ${pctClass(s.best.pnlPct)}`}>{fmtPct(s.best.pnlPct as number)}</span><span className="muted">{s.best.position.c} {sideName(s.best.position.s)} {s.best.position.l}x · entry {fmtPrice(s.best.position.e)}</span></Link>}
-          {s.worst && s.worst.id !== s.best?.id && <Link href={`/p/${s.worst.id}`} className="panel bwcard"><span className="k">Worst call</span><span className={`v num ${pctClass(s.worst.pnlPct)}`}>{fmtPct(s.worst.pnlPct as number)}</span><span className="muted">{s.worst.position.c} {sideName(s.worst.position.s)} {s.worst.position.l}x · entry {fmtPrice(s.worst.position.e)}</span></Link>}
+          {s.best && <Link href={`/p/${s.best.id}`} className="panel bwcard"><span className="k">Best call</span><span className={`v num ${pctClass(s.best.pnlPct)}`}>{fmtPct(s.best.pnlPct as number)}</span><span className="muted">{s.best.position.c} {sideName(s.best.position.s)} {s.best.position.l}x, entry {fmtPrice(s.best.position.e)}</span></Link>}
+          {s.worst && s.worst.id !== s.best?.id && <Link href={`/p/${s.worst.id}`} className="panel bwcard"><span className="k">Worst call</span><span className={`v num ${pctClass(s.worst.pnlPct)}`}>{fmtPct(s.worst.pnlPct as number)}</span><span className="muted">{s.worst.position.c} {sideName(s.worst.position.s)} {s.worst.position.l}x, entry {fmtPrice(s.worst.position.e)}</span></Link>}
         </div>
       )}
 
@@ -69,7 +69,7 @@ export default async function Profile({ params }: Props) {
         <section key={title as string} className="panel calls" style={{ marginTop: 12 }}>
           <div className="tabs"><button type="button" role="tab" aria-selected>{title as string} <span className="count">{(rows as typeof calls).length}</span></button></div>
           {(rows as typeof calls).length === 0
-            ? <div className="muted" style={{ padding: "12px 4px" }}>{title === "Open positions" ? "Nothing open." : "Nothing closed yet."}</div>
+            ? <div className="empty">{title === "Open positions" ? "Nothing open right now." : "Nothing has hit a target or stop yet."}</div>
             : (
               <div className="tablewrap">
                 <table>

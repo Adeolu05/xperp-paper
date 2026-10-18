@@ -6,7 +6,7 @@ import { storeEnabled } from "@/lib/store";
 import { fmtPct } from "@/lib/position";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Leaders · xPerp", description: "Callers ranked by average return on closed paper calls." };
+export const metadata: Metadata = { title: "Leaders — xPerp", description: "Callers ranked by average return on closed paper calls." };
 
 const MIN = 3;
 
@@ -16,12 +16,14 @@ export default async function Leaders() {
   return (
     <main className="shell">
       <Nav />
-      <h1 style={{ fontSize: 30 }}>Leaders</h1>
-      <p className="lede">Ranked by average return per closed call, then win rate. A caller needs {MIN} closed calls to be ranked. Paper positions, equal margin, Hyperliquid prices.</p>
-      {!enabled && <div className="note warn">Leaderboard needs the store (Upstash env vars).</div>}
+      <div className="pagehead">
+        <h1>Leaders</h1>
+        <p className="lede">Average return per closed call, then win rate. {MIN} closed calls to get ranked. Paper positions, equal margin, Hyperliquid prices.</p>
+      </div>
+      {!enabled && <div className="note warn" style={{ marginBottom: 12 }}>The leaderboard isn't switched on for this deployment yet.</div>}
       <section className="panel calls leaders">
         <div className="tabs"><button type="button" role="tab" aria-selected>Ranked <span className="count">{ranked.length}</span></button></div>
-        {ranked.length === 0 ? <div className="muted" style={{ padding: "12px 4px" }}>Nobody has {MIN} closed calls yet.</div> : (
+        {ranked.length === 0 ? <div className="empty">Nobody has {MIN} closed calls yet. <Link href="/">Open a call</Link> with your handle on it and you're on the way.</div> : (
           <div className="tablewrap"><table>
             <thead><tr><th>#</th><th>Caller</th><th>Avg return</th><th>Win rate</th><th>Record</th><th>Total</th><th>Open</th><th>Avg lev</th><th>Streak</th></tr></thead>
             <tbody>
@@ -31,7 +33,7 @@ export default async function Leaders() {
                   <td><Link className="bylink" href={`/u/${s.handle}`}>@{s.handle}</Link></td>
                   <td className={`num ${(s.avgReturn ?? 0) >= 0 ? "up" : "down"}`}>{fmtPct(s.avgReturn ?? 0)}</td>
                   <td className={`num ${(s.winRate ?? 0) >= 0.5 ? "up" : "down"}`}>{Math.round((s.winRate ?? 0) * 100)}%</td>
-                  <td className="num muted">{s.wins}W · {s.losses}L</td>
+                  <td className="num muted">{s.wins}W {s.losses}L</td>
                   <td className={`num ${(s.totalReturn ?? 0) >= 0 ? "up" : "down"}`}>{fmtPct(s.totalReturn ?? 0)}</td>
                   <td className="num muted">{s.open}</td>
                   <td className="num muted">{s.avgLeverage?.toFixed(0)}x</td>

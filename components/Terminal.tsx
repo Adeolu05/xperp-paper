@@ -1,12 +1,13 @@
 "use client";
-// The trading terminal: market strip, candlestick chart, order ticket, calls table.
+// The trade page: compose a call on the left, see the exact card X will show on the right.
+// Logic (parse, draft checks, open, tail/fade, feed) is unchanged; this is the layout layer.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MarketStat } from "@/lib/hl";
-import { feedLabel, useLivePrices, useTween } from "@/lib/live";
+import { feedLabel, useLivePrices } from "@/lib/live";
 import { fetchCandles, fetchMarkets } from "@/lib/client";
-import { checkDraft, fmtPct, fmtPrice, liqPrice, pnlUsd, THEMES, normalizeTheme, type Candle, type CardTheme, type Side } from "@/lib/position";
+import { checkDraft, fmtPct, fmtPrice, liqPrice, pnlUsd, THEMES, normalizeTheme, type Candle, type CardTheme, type Position, type Side } from "@/lib/position";
 import { parseCall } from "@/lib/parse";
-import PriceChart from "./PriceChart";
+import PositionCard from "./PositionCard";
 import CoinIcon from "./CoinIcon";
 import CallsTable, { rememberCall } from "./CallsTable";
 
@@ -61,14 +62,13 @@ export default function Terminal() {
     }).catch(() => {});
   }, []);
 
-  // Market stats every 15s; mids over websocket (poll fallback).
+  // Market stats every 15s; mids over the shared live feed.
   useEffect(() => {
     const load = () => fetchMarkets().then(setMarkets).catch(() => {});
     load();
     const id = setInterval(load, 15_000);
     return () => clearInterval(id);
   }, []);
-  // Live mids for the strip, picker and ticket from the shared feed.
   const { prices: livePrices, feed } = useLivePrices(coin ? [coin, ...markets.slice(0, 40).map((m) => m.coin)] : []);
   useEffect(() => { if (Object.keys(livePrices).length) setMids((prev) => ({ ...prev, ...livePrices })); }, [livePrices]);
 
@@ -93,7 +93,6 @@ export default function Terminal() {
 
   const stat = markets.find((m) => m.coin === coin);
   const price = mids[coin] ?? stat?.mark ?? 0;
-  const shownPrice = useTween(price || null) ?? 0;
   const maxLev = stat?.maxLeverage ?? 50;
   useEffect(() => { if (lev > maxLev) setLev(maxLev); }, [maxLev, lev]);
 
@@ -109,12 +108,25 @@ export default function Terminal() {
   const setTpPct = (pct: number) => { if (!price) return; const move = pct / 100 / lev; setTp(String(+(price * (1 + side * move)).toFixed(price > 100 ? 2 : 5))); };
   const setSlPct = (pct: number) => { if (!price) return; const move = pct / 100 / lev; setSl(String(+(price * (1 - side * move)).toFixed(price > 100 ? 2 : 5))); };
 
-  function applyQuick() {
-    const r = parseCall(quick);
-    if ("error" in r) { setErr(r.error); return; }
-    setErr(null); setCoin(r.coin); setSide(r.side); setLev(Math.min(maxLev, Math.max(1, r.leverage)));
-    setTp(r.tp ? String(r.tp) : ""); setSl(r.sl ? String(r.sl) : "");
-  }
+  // The tweet-style line parses as you type. Valid parts flow into the fields at once;
+  // leverage only when it's actually written (the parser defaults to 1x otherwise).
+  const parsed = useMemo(() => (quick.trim() ? parseCall(quick) : null), [quick]);
+  useEffect(() => {
+    if (!parsed || "error" in parsed) return;
+    setCoin(parsed.coin); setSide(parsed.side);
+    if (/\d\s*x\b|\bx\s*\d/i.test(quick)) setLev(Math.min(maxLev, Math.max(1, parsed.leverage)));
+    if (parsed.tp) setTp(String(parsed.tp));
+    if (parsed.sl) setSl(String(parsed.sl));
+  }, [parsed]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Preview entry: frozen when the market changes, so the preview PnL moves like a real card.
+  const [previewEntry, setPreviewEntry] = useState<{ coin: string; e: number; ts: number } | null>(null);
+  const livePx = mids[coin];
+  useEffect(() => { if (livePx && previewEntry?.coin !== coin) setPreviewEntry({ coin, e: livePx, ts: Date.now() }); }, [livePx, coin, previewEntry]);
+  const previewPos: Position | null = previewEntry && previewEntry.coin === coin ? {
+    v: 1, c: coin, s: side, l: lev, m: marginNum || 100, e: previewEntry.e, t: draft.tp, x: draft.sl, ts: previewEntry.ts,
+    by: by || undefined, src: "web", th: theme, n: "preview",
+  } : null;
 
   async function open() {
     setBusy(true); setErr(null); setOpened(null); setCopied(false);
@@ -126,108 +138,104 @@ export default function Terminal() {
       setOpened({ url: j.url, id: j.id, token: j.token });
       rememberCall({ ref: j.id ?? j.token, url: j.url, position: j.position });
       setFeedKey((k) => k + 1);
+      setPreviewEntry(null);
     } catch { setErr("Network error. Try again."); } finally { setBusy(false); }
   }
   async function copy(t: string) { try { await navigator.clipboard.writeText(t); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {} }
   const tweetHref = opened ? `https://twitter.com/intent/tweet?text=${encodeURIComponent(`${side === 1 ? "Long" : "Short"} ${coin} ${lev}x${tp ? ` tp ${tp}` : ""}${sl ? ` sl ${sl}` : ""} — paper position, live PnL:`)}&url=${encodeURIComponent(opened.url)}` : "#";
 
   const filtered = markets.filter((m) => m.coin.toLowerCase().includes(search.toLowerCase())).slice(0, 40);
+  const canOpen = !busy && !!price && check.errors.length === 0;
+  const sideWord = side === 1 ? "long" : "short";
+  const openLabel = busy ? "Opening…" : `Open ${sideWord} ${coin} ${lev}x`;
+
+  const openBtn = (extra = "") => (
+    <button type="button" className={`btn open side-${sideWord} ${extra}`} disabled={!canOpen} onClick={open}>{openLabel}</button>
+  );
 
   return (
     <div className="term">
-      {/* Market strip */}
-      <header className="mstrip">
-        <div className="mpick" ref={pickerRef}>
-          <button type="button" className="mbtn" onClick={() => setPickerOpen((o) => !o)} aria-expanded={pickerOpen} aria-haspopup="listbox">
-            <CoinIcon coin={coin} size={26} />
-            <span className="mname">{coin}-USD</span>
-            <span className="mtag">PERP · {maxLev}x</span>
-            <span className="chev">▾</span>
-          </button>
-          {pickerOpen && (
-            <div className="mmenu" role="listbox">
-              <input autoFocus className="msearch" placeholder="Search markets" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search markets" />
-              <div className="mhead"><span>Market</span><span>Price</span><span>24h</span><span>Volume</span></div>
-              <div className="mlist">
-                {filtered.map((m) => (
-                  <button type="button" key={m.coin} role="option" aria-selected={m.coin === coin} className="mrow" onClick={() => { setCoin(m.coin); setPickerOpen(false); setSearch(""); }}>
-                    <span className="mcoin"><CoinIcon coin={m.coin} size={18} />{m.coin}</span>
-                    <span className="mono">{fmtPrice(mids[m.coin] ?? m.mark)}</span>
-                    <span className={`mono ${m.change24h >= 0 ? "up" : "down"}`}>{fmtPct(m.change24h * 100)}</span>
-                    <span className="mono muted">{fmtBig(m.volume24h)}</span>
-                  </button>
-                ))}
-                {filtered.length === 0 && <div className="muted" style={{ padding: 12 }}>No market matches.</div>}
-              </div>
-            </div>
-          )}
-        </div>
-        <div className="mprice mono">{shownPrice ? fmtPrice(shownPrice) : "…"}</div>
-        <dl className="mstats">
-          <div><dt>24h change</dt><dd className={`mono ${(stat?.change24h ?? 0) >= 0 ? "up" : "down"}`}>{stat ? `${fmtPct(stat.change24h * 100)}` : "…"}</dd></div>
-          <div><dt>24h volume</dt><dd className="mono">{stat ? fmtBig(stat.volume24h) : "…"}</dd></div>
-          <div><dt>Open interest</dt><dd className="mono">{stat ? fmtBig(stat.openInterest) : "…"}</dd></div>
-          <div><dt>Funding / 1h</dt><dd className={`mono ${(stat?.funding ?? 0) >= 0 ? "up" : "down"}`}>{stat ? `${(stat.funding * 100).toFixed(4)}%` : "…"}</dd></div>
-        </dl>
-      </header>
-
       <div className="tgrid">
-        {/* Chart */}
-        <section className="panel chartpanel">
-          <div className="chartbar">
-            <div className="tfs" role="tablist" aria-label="Timeframe">
-              {TIMEFRAMES.map(([k]) => <button key={k} type="button" role="tab" aria-selected={tf === k} className="tf" onClick={() => setTf(k)}>{k}</button>)}
-            </div>
-            <span className="muted" style={{ fontSize: 12 }}>{coin} · {feedLabel(feed)} · your draft levels shown</span>
-          </div>
-          <div className="chartbox">
-            <PriceChart candles={candles} live={price || null} levels={{ entry: price || 1, tp: draft.tp, sl: draft.sl, liq }} side={side} leverage={lev} mode="candles" zoom fill={false} />
-          </div>
-        </section>
-
-        {/* Order ticket */}
-        <aside className="panel ticket">
+        {/* ── Compose ── */}
+        <section className="compose" aria-label="Compose a call">
           {tail && (
             <div className="tailbanner">
               <span>{tail.fade ? "Fading" : "Tailing"} {tail.by ? `@${tail.by}'s` : "a"} {tail.coin} call. {tail.fade ? "Opposite side, their stop is your target." : "Same setup, your margin."}</span>
               <button type="button" onClick={() => { setTail(null); history.replaceState(null, "", "/"); }} aria-label={tail.fade ? "Stop fading" : "Stop tailing"}>✕</button>
             </div>
           )}
+
+          <div className="callbox">
+            <label htmlFor="quick" className="muted" style={{ fontSize: 12 }}>Type it the way you'd tweet it</label>
+            <input id="quick" className="bigin" placeholder={`long ${coin} 20x tp … sl …`} value={quick} onChange={(e) => setQuick(e.target.value)} autoComplete="off" spellCheck={false} />
+            <div className={`reads${parsed && "error" in parsed ? " bad" : ""}`} aria-live="polite">
+              {!parsed ? <>Or set it up below. The bot reads the same words: <b>@xPerpBot long BTC 20x tp 90k sl 75k</b></> :
+                "error" in parsed ? parsed.error :
+                <>Reads as <b>{sideWord} {coin} {lev}x</b>{draft.tp ? <> · target <b>{fmtPrice(draft.tp)}</b></> : null}{draft.sl ? <> · stop <b>{fmtPrice(draft.sl)}</b></> : null}</>}
+            </div>
+          </div>
+
           <div className="seg" role="group" aria-label="Side">
             <button type="button" className="long" aria-pressed={side === 1} onClick={() => setSide(1)}>Long</button>
             <button type="button" className="short" aria-pressed={side === -1} onClick={() => setSide(-1)}>Short</button>
           </div>
 
-          <div className="field">
-            <label htmlFor="quick">Type it like a tweet</label>
-            <div className="inline">
-              <input id="quick" placeholder={`@xPerpBot long ${coin} 20x tp … sl …`} value={quick} onChange={(e) => setQuick(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applyQuick()} />
-              <button type="button" className="btn ghost sm" onClick={applyQuick}>Parse</button>
-            </div>
+          <div className="mpick" ref={pickerRef}>
+            <button type="button" className="mbtn" onClick={() => setPickerOpen((o) => !o)} aria-expanded={pickerOpen} aria-haspopup="listbox" aria-label={`Market: ${coin}`}>
+              <CoinIcon coin={coin} size={30} />
+              <span><span className="mname">{coin}-USD</span><span className="mtag">Perp · up to {maxLev}x</span></span>
+              <span className="mnum">
+                <span className="mprice">{price ? fmtPrice(price) : "…"}</span>
+                <span className={`mchg ${(stat?.change24h ?? 0) >= 0 ? "up" : "down"}`}>{stat ? `${fmtPct(stat.change24h * 100)} today` : " "}</span>
+              </span>
+            </button>
+            {pickerOpen && (
+              <div className="mmenu" role="listbox">
+                <input autoFocus className="msearch" placeholder="Search markets" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search markets" />
+                <div className="mhead"><span>Market</span><span>Price</span><span>24h</span><span>Volume</span></div>
+                <div className="mlist">
+                  {filtered.map((m) => (
+                    <button type="button" key={m.coin} role="option" aria-selected={m.coin === coin} className="mrow" onClick={() => { setCoin(m.coin); setPickerOpen(false); setSearch(""); }}>
+                      <span className="mcoin"><CoinIcon coin={m.coin} size={18} />{m.coin}</span>
+                      <span className="mono">{fmtPrice(mids[m.coin] ?? m.mark)}</span>
+                      <span className={`mono ${m.change24h >= 0 ? "up" : "down"}`}>{fmtPct(m.change24h * 100)}</span>
+                      <span className="mono muted">{fmtBig(m.volume24h)}</span>
+                    </button>
+                  ))}
+                  {filtered.length === 0 && <div className="empty">No market called “{search}”.</div>}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="field">
-            <div className="lblrow"><label htmlFor="lev">Leverage</label><span className="mono">{lev}x</span></div>
+            <div className="lblrow"><label htmlFor="lev">Leverage</label><span className="num">{lev}x</span></div>
             <input id="lev" type="range" min={1} max={maxLev} step={1} value={lev} onChange={(e) => setLev(Number(e.target.value))} />
             <div className="presets">{LEV_PRESETS.filter((p) => p <= maxLev).map((p) => <button key={p} type="button" aria-pressed={lev === p} onClick={() => setLev(p)}>{p}x</button>)}</div>
           </div>
 
-          <div className="field">
-            <div className="lblrow"><label htmlFor="margin">Margin (paper USD)</label><span className="mono muted">size ${(marginNum * lev).toLocaleString("en-US")}</span></div>
-            <input id="margin" inputMode="decimal" value={margin} onChange={(e) => setMargin(e.target.value)} />
-            <div className="presets">{MARGIN_PRESETS.map((p) => <button key={p} type="button" aria-pressed={marginNum === p} onClick={() => setMargin(String(p))}>${p}</button>)}</div>
-          </div>
-
           <div className="row2">
             <div className="field">
-              <div className="lblrow"><label htmlFor="tp">Take profit</label>{tpUsd != null && <span className="mono up">+${tpUsd.toFixed(0)}</span>}</div>
+              <div className="lblrow"><label htmlFor="tp">Take profit</label>{tpUsd != null && <span className="num up">+${tpUsd.toFixed(0)}</span>}</div>
               <input id="tp" inputMode="decimal" placeholder="price" value={tp} onChange={(e) => setTp(e.target.value)} />
               <div className="presets">{[25, 50, 100].map((p) => <button key={p} type="button" onClick={() => setTpPct(p)}>+{p}%</button>)}</div>
             </div>
             <div className="field">
-              <div className="lblrow"><label htmlFor="sl">Stop loss</label>{slUsd != null && <span className="mono down">-${Math.abs(slUsd).toFixed(0)}</span>}</div>
+              <div className="lblrow"><label htmlFor="sl">Stop loss</label>{slUsd != null && <span className="num down">-${Math.abs(slUsd).toFixed(0)}</span>}</div>
               <input id="sl" inputMode="decimal" placeholder="price" value={sl} onChange={(e) => setSl(e.target.value)} />
               <div className="presets">{[10, 25, 50].map((p) => <button key={p} type="button" onClick={() => setSlPct(p)}>-{p}%</button>)}</div>
+            </div>
+          </div>
+
+          <div className="row2 stack">
+            <div className="field">
+              <div className="lblrow"><label htmlFor="margin">Margin, paper USD</label><span className="num muted">size ${(marginNum * lev).toLocaleString("en-US")}</span></div>
+              <input id="margin" inputMode="decimal" value={margin} onChange={(e) => setMargin(e.target.value)} />
+              <div className="presets">{MARGIN_PRESETS.map((p) => <button key={p} type="button" aria-pressed={marginNum === p} onClick={() => setMargin(String(p))}>{p >= 1000 ? `$${p / 1000}k` : `$${p}`}</button>)}</div>
+            </div>
+            <div className="field">
+              <label htmlFor="by">Your handle</label>
+              <input id="by" placeholder="shown on the card" value={by} onChange={(e) => setBy(e.target.value.replace(/^@/, ""))} />
             </div>
           </div>
 
@@ -242,41 +250,57 @@ export default function Terminal() {
             </div>
           </div>
 
-          <div className="field">
-            <label htmlFor="by">Handle (shown on the card)</label>
-            <input id="by" placeholder="yourhandle" value={by} onChange={(e) => setBy(e.target.value.replace(/^@/, ""))} />
-          </div>
-
           <dl className="summary">
-            <div><dt>Entry (live)</dt><dd className="mono">{price ? fmtPrice(price) : "…"}</dd></div>
-            <div><dt>Liquidation</dt><dd className="mono down">{liq ? fmtPrice(liq) : "…"}</dd></div>
-            <div><dt>Risk / reward</dt><dd className="mono">{rr != null ? `1 : ${rr.toFixed(2)}` : "—"}</dd></div>
-            <div><dt>Fees</dt><dd className="mono muted">paper · none</dd></div>
+            <div><dt>Entry</dt><dd>{price ? fmtPrice(price) : "…"}</dd></div>
+            <div><dt>Liquidation</dt><dd className="down">{liq ? fmtPrice(liq) : "…"}</dd></div>
+            <div><dt>Risk to reward</dt><dd>{rr != null ? `1 : ${rr.toFixed(2)}` : "—"}</dd></div>
+            <div><dt>Fees</dt><dd className="muted">none, it's paper</dd></div>
           </dl>
 
           {check.errors.map((e) => <div key={e} className="note err">{e}</div>)}
           {check.warnings.map((w) => <div key={w} className="note warn">{w}</div>)}
           {err && <div className="note err">{err}</div>}
 
-          <button type="button" className={`btn side-${side === 1 ? "long" : "short"}`} disabled={busy || !price || check.errors.length > 0} onClick={open}>
-            {busy ? "Opening…" : `Open ${side === 1 ? "long" : "short"} · ${coin} ${lev}x`}
-          </button>
+          {openBtn()}
 
           {opened && (
-            <div className="opened">
-              <strong>Opened at {fmtPrice(price)}. Link is signed.</strong>
+            <div className="opened" role="status">
+              <strong>Opened at {fmtPrice(price)}. The link is signed, so nobody can edit the numbers.</strong>
               <input readOnly value={opened.url} onFocus={(e) => e.currentTarget.select()} aria-label="Share link" />
               <div className="actions">
-                <button type="button" className="btn ghost sm" onClick={() => copy(opened.url)}>{copied ? "Copied" : "Copy"}</button>
-                <a className="btn ghost sm" href={opened.url}>View card</a>
                 <a className="btn sm" href={tweetHref} target="_blank" rel="noreferrer">Post on X</a>
+                <button type="button" className="btn ghost sm" onClick={() => copy(opened.url)}>{copied ? "Copied" : "Copy link"}</button>
+                <a className="btn ghost sm" href={opened.url}>View card</a>
               </div>
             </div>
           )}
-        </aside>
+        </section>
+
+        {/* ── Live preview ── */}
+        <section className="preview" aria-label="Card preview">
+          <div className="pvbar">
+            <span className="pvtitle"><b>Preview</b> · what X shows · {feedLabel(feed)}</span>
+            <div className="tfs" role="tablist" aria-label="Chart timeframe">
+              {TIMEFRAMES.map(([k]) => <button key={k} type="button" role="tab" aria-selected={tf === k} className="tf" onClick={() => setTf(k)}>{k}</button>)}
+            </div>
+          </div>
+          {previewPos
+            ? <PositionCard key={`${coin}-${theme}`} position={previewPos} draft={{ candles, price: price || null }} />
+            : <div className="card" style={{ minHeight: 520, display: "grid", placeItems: "center" }}><span className="muted">Waiting for the {coin} price…</span></div>}
+          <dl className="mstats">
+            <div><dt>24h volume</dt><dd>{stat ? fmtBig(stat.volume24h) : "…"}</dd></div>
+            <div><dt>Open interest</dt><dd>{stat ? fmtBig(stat.openInterest) : "…"}</dd></div>
+            <div><dt>Funding / 1h</dt><dd className={(stat?.funding ?? 0) >= 0 ? "up" : "down"}>{stat ? `${(stat.funding * 100).toFixed(4)}%` : "…"}</dd></div>
+          </dl>
+        </section>
       </div>
 
       <CallsTable key={feedKey} mids={mids} />
+
+      <div className="stickybar">
+        <div className="sum"><b>{coin} {sideWord} {lev}x</b><span>liq {liq ? fmtPrice(liq) : "…"}{draft.tp ? ` · tp ${fmtPrice(draft.tp)}` : ""}{draft.sl ? ` · sl ${fmtPrice(draft.sl)}` : ""}</span></div>
+        {openBtn("sticky")}
+      </div>
     </div>
   );
 }

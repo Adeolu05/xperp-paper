@@ -15,7 +15,11 @@ import { asciiField } from "@/lib/ascii";
 const MIN = 60_000;
 const EMBED_BARS = 45; // ~45 minutes of 1m candles inside the X card
 
-export default function PositionCard({ position: p, embed = false, pageUrl, shareRef }: { position: Position; embed?: boolean; pageUrl?: string; shareRef?: string }) {
+export interface Draft { candles: Candle[]; price: number | null }
+
+/** `draft` turns the card into the live preview on the trade page: candles and price come from
+ *  the parent, nothing is fetched, no actions. Everything else renders exactly as it will on X. */
+export default function PositionCard({ position: p, embed = false, pageUrl, shareRef, draft }: { position: Position; embed?: boolean; pageUrl?: string; shareRef?: string; draft?: Draft }) {
   const [price, setPrice] = useState<number | null>(null);
   const [flash, setFlash] = useState<"up" | "down" | "">("");
   const [outcome, setOutcome] = useState<Outcome>({ status: "open" });
@@ -26,6 +30,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
   // 1) History: outcome since open + chart seed. Full history for the outcome check,
   //    1m candles for the chart (last ~45 bars in the embed, since-open-with-context on the page).
   useEffect(() => {
+    if (draft) return;
     let alive = true;
     const load = async () => {
       try {
@@ -44,11 +49,11 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
     load();
     const id = setInterval(load, 60_000);
     return () => { alive = false; clearInterval(id); };
-  }, [p, embed]);
+  }, [p, embed, draft]);
 
   // 2) Live price from the shared feed (Hyperliquid ws → Pyth → poll). Each tick shapes the forming candle.
-  const { prices, feed } = useLivePrices([p.c]);
-  const livePx = prices[p.c] ?? null;
+  const { prices, feed } = useLivePrices(draft ? [] : [p.c]);
+  const livePx = draft ? draft.price : prices[p.c] ?? null;
   useEffect(() => {
     if (livePx == null) return;
     const px = livePx, prev = lastPrice.current;
@@ -57,7 +62,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
     if (prev != null && px !== prev) { setFlash(px > prev ? "up" : "down"); const t = setTimeout(() => setFlash(""), 350); return () => clearTimeout(t); }
   }, [livePx]);
   useEffect(() => {
-    if (livePx == null) return;
+    if (livePx == null || draft) return;
     const px = livePx;
     setCandles((cs) => {
       if (!cs.length) return cs;
@@ -71,7 +76,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
       const upd = { ...last, c: px, h: Math.max(last.h, px), l: Math.min(last.l, px) };
       return [...cs.slice(0, -1), upd];
     });
-  }, [livePx, embed]);
+  }, [livePx, embed, draft]);
   useEffect(() => {
     const clock = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(clock);
@@ -94,7 +99,9 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
   const lo = p.s === 1 ? (p.x ?? liq) : (p.t ?? p.e * (1 - 1 / p.l));
   const hi = p.s === 1 ? (p.t ?? p.e * (1 + 1 / p.l)) : (p.x ?? liq);
   const markerPct = refPrice == null ? 50 : Math.min(100, Math.max(0, ((refPrice - lo) / (hi - lo)) * 100));
-  const statusText = { open: "Open", tp: "Target hit", sl: "Stopped out", liq: "Liquidated" }[outcome.status];
+  const statusText = draft ? "Preview" : { open: "Open", tp: "Target hit", sl: "Stopped out", liq: "Liquidated" }[outcome.status];
+  const statusClass = draft ? "preview" : outcome.status;
+  const shownCandles = draft ? draft.candles : candles;
   const elapsed = (closed && outcome.exitTime ? outcome.exitTime : now) - p.ts;
   const tailHref = `/?tail=${encodeURIComponent(shareRef ?? "")}`;
   const fadeHref = `/?fade=${encodeURIComponent(shareRef ?? "")}`;
@@ -108,14 +115,14 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
   const opened = new Date(p.ts).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
   return (
-    <article className={`card ${win ? "win" : "loss"} ${side}${embed ? " embed" : ""}`} data-theme={theme} aria-live="polite">
+    <article className={`card ${win ? "win" : "loss"} ${side}${embed ? " embed" : ""}${draft ? " draft" : ""}`} data-theme={theme} aria-live={draft ? undefined : "polite"}>
       {theme === "paper" && field && <pre className="ascii-bg" aria-hidden="true" suppressHydrationWarning>{field}</pre>}
       <header className="card-head">
         <span className="brandmark"><span className="brand-dot" />xPerp</span>
         <span className="card-chips">
           {p.tl && <span className="tailtag">{p.fd ? "fade" : "tail"}</span>}
           <span className={`side ${side}`}><Tri up={p.s === 1} />{side.toUpperCase()} {p.l}x</span>
-          <span className={`status ${outcome.status}`}><span className="dot" />{statusText}</span>
+          <span className={`status ${statusClass}`}><span className="dot" />{statusText}</span>
         </span>
       </header>
 
@@ -134,7 +141,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
           {pct != null && <Arrow up={win} />}
         </div>
         <span className="sub">
-          {usd == null ? "waiting for price" : `${fmtUsd(usd)} on $${p.m.toLocaleString("en-US")} · paper`}
+          {usd == null ? "waiting for price" : `${fmtUsd(usd)} on $${p.m.toLocaleString("en-US")} paper`}
           {!closed && price != null && <> · mark <b className={`mark ${flash ? `flash-${flash}` : ""}`}>{fmtPrice(price)}</b></>}
           {closed && <> · exit {fmtPrice(outcome.exitPrice as number)}</>}
         </span>
@@ -142,16 +149,16 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
 
       <div className="chart-row">
         <PriceChart
-          candles={candles}
+          candles={shownCandles}
           live={closed ? null : price}
           levels={{ entry: p.e, tp: p.t, sl: p.x, liq }}
           side={p.s}
           leverage={p.l}
           openTs={p.ts}
           exit={closed && outcome.exitPrice && outcome.exitTime ? { price: outcome.exitPrice, time: outcome.exitTime } : null}
-          height={embed ? undefined : 240}
+          height={embed ? undefined : draft ? 260 : 240}
           mode="candles"
-          zoom={embed}
+          zoom={embed || !!draft}
         />
       </div>
 
@@ -159,16 +166,19 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         <div><span className="k">Target</span><span className="v up">{p.t ? fmtPrice(p.t) : "none"}</span></div>
         <div><span className="k">Stop</span><span className="v down">{p.x ? fmtPrice(p.x) : "none"}</span></div>
         <div><span className="k">Liq</span><span className="v">{fmtPrice(liq)}</span></div>
-        {!embed && <div><span className="k">{closed ? "Held" : "Open for"}</span><span className="v">{fmtAgo(elapsed)}</span></div>}
+        {!embed && (draft
+          ? <div><span className="k">Size</span><span className="v">${(p.m * p.l).toLocaleString("en-US")}</span></div>
+          : <div><span className="k">{closed ? "Held" : "Open for"}</span><span className="v">{fmtAgo(elapsed)}</span></div>)}
       </div>
 
       <div className="progress" aria-hidden="true"><div className="track"><div className="marker" style={{ left: `${markerPct}%` }} /></div></div>
 
       <footer className="card-actions">
+        {draft && <span className="foot-note">This is the card people see on X. Entry locks at the live price when you open.</span>}
         {shareRef && !closed && <a className={`act tail ${side}`} href={tailHref} target={embed ? "_blank" : undefined} rel="noreferrer"><Arrow up={p.s === 1} /><span className="lbl">Tail {side}</span></a>}
         {shareRef && !closed && <a className={`act fade ${other}`} href={fadeHref} target={embed ? "_blank" : undefined} rel="noreferrer"><span className="lbl">Fade {other}</span></a>}
         {embed && pageUrl && <a className="act ghost" href={pageUrl} target="_blank" rel="noreferrer"><CopyIcon /><span className="lbl">Open live card</span></a>}
-        {!embed && <span className="foot-note">{p.src === "x" && p.ref ? <a href={p.ref} target="_blank" rel="noreferrer">Called on X</a> : `Paper position · ${feedLabel(feed)}`}</span>}
+        {!embed && !draft && <span className="foot-note">{p.src === "x" && p.ref ? <a href={p.ref} target="_blank" rel="noreferrer">Called on X</a> : `Paper position · ${feedLabel(feed)}`}</span>}
       </footer>
     </article>
   );
