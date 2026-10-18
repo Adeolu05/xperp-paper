@@ -47,3 +47,19 @@ test("pyth: KAITO-style names are not mistaken for k-markets", () => {
 test("pyth: the API key is sent as a bearer header", () => {
   assert.ok(seenAuth.includes("Bearer test-key"));
 });
+
+test("pyth: a feed the key can't use is isolated instead of failing the whole batch", async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const u = String(url);
+    if (u.includes("/v2/updates/price/latest")) {
+      if (u.includes("d69731a2")) return new Response("{}", { status: 403 }); // PEPE not in plan
+      return new Response(JSON.stringify({ parsed: [{ id: "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43", price: { price: "8000000000000", expo: -8 } }] }), { status: 200 });
+    }
+    return real(url, init);
+  }) as typeof fetch;
+  const m = await pyth.getMids(["BTC", "kPEPE"]);
+  assert.equal(m.BTC, 80000);
+  assert.equal(m.kPEPE, undefined);
+  globalThis.fetch = real;
+});

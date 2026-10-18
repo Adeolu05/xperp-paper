@@ -39,6 +39,6 @@ export async function getCandles(coin: string, startTime: number, endTime = Date
 /** Can this market be priced? (Used to keep un-priceable perps out of the picker.) */
 export async function priceable(coins: string[]): Promise<Set<string>> {
   if (SOURCE === "hl" || MOCK) return new Set(coins);
-  const map = await pyth.feedMap();
-  return new Set(coins.filter((c) => map.has(pyth.baseOf(c).base)));
+  // What the key can actually price right now (a demo plan covers only some feeds).
+  return new Set(Object.keys(await pyth.getMids(coins)));
 }

@@ -55,20 +55,40 @@ export async function feedFor(coin: string): Promise<FeedRef | null> {
   return (await feedMap()).get(baseOf(coin).base) ?? null;
 }
 
-/** Latest Pyth prices for the given markets. Markets without a feed are left out. */
+// Feed ids the key isn't entitled to (a demo plan covers only some feeds). One such id makes a
+// whole Hermes request fail, so they're learned by splitting failing requests and then skipped.
+const denied = new Map<string, number>(); // id -> time learned
+const DENY_TTL = 30 * 60_000;
+const isDenied = (id: string) => { const t = denied.get(id); if (t && Date.now() - t < DENY_TTL) return true; if (t) denied.delete(id); return false; };
+
+/** Fetch latest prices for ids. On an auth/plan error, split the batch to isolate the ids we can't use. */
+async function latest(ids: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!ids.length) return out;
+  const res = await fetch(`${HERMES}/v2/updates/price/latest?${ids.map((id) => `ids[]=${id}`).join("&")}&parsed=true&ignore_invalid_price_ids=true`, { cache: "no-store", headers: auth(KEY) });
+  if (res.ok) {
+    const j = (await res.json()) as { parsed?: { id: string; price: { price: string; expo: number } }[] };
+    for (const p of j.parsed ?? []) out.set(p.id.startsWith("0x") ? p.id : `0x${p.id}`, Number(p.price.price) * Math.pow(10, p.price.expo));
+    return out;
+  }
+  if (res.status !== 401 && res.status !== 403 && res.status !== 404 && res.status !== 400) throw new Error(`pyth latest ${res.status}`);
+  if (ids.length === 1) { denied.set(ids[0], Date.now()); return out; }
+  const mid = Math.ceil(ids.length / 2);
+  const [a, b] = await Promise.all([latest(ids.slice(0, mid)), latest(ids.slice(mid))]);
+  for (const [k, v] of a) out.set(k, v);
+  for (const [k, v] of b) out.set(k, v);
+  return out;
+}
+
+/** Latest Pyth prices for the given markets. Markets without a usable feed are left out. */
 export async function getMids(coins: string[]): Promise<Record<string, number>> {
   const map = await feedMap();
-  const want = coins.map((c) => ({ coin: c, ...baseOf(c) })).map((w) => ({ ...w, feed: map.get(w.base) })).filter((w) => w.feed);
+  const want = coins.map((c) => ({ coin: c, ...baseOf(c) })).map((w) => ({ ...w, feed: map.get(w.base) })).filter((w) => w.feed && !isDenied(w.feed.id));
   const out: Record<string, number> = {};
-  // Hermes takes many ids per request; keep URLs a sane length.
+  // Keep URLs a sane length.
   for (let i = 0; i < want.length; i += 80) {
     const chunk = want.slice(i, i + 80);
-    const ids = [...new Set(chunk.map((w) => w.feed!.id))];
-    const res = await fetch(`${HERMES}/v2/updates/price/latest?${ids.map((id) => `ids[]=${id}`).join("&")}&parsed=true&ignore_invalid_price_ids=true`, { cache: "no-store", headers: auth(KEY) });
-    if (!res.ok) throw new Error(`pyth latest ${res.status}`);
-    const j = (await res.json()) as { parsed?: { id: string; price: { price: string; expo: number } }[] };
-    const byId = new Map<string, number>();
-    for (const p of j.parsed ?? []) byId.set(p.id.startsWith("0x") ? p.id : `0x${p.id}`, Number(p.price.price) * Math.pow(10, p.price.expo));
+    const byId = await latest([...new Set(chunk.map((w) => w.feed!.id))]);
     for (const w of chunk) { const px = byId.get(w.feed!.id); if (px && px > 0) out[w.coin] = px * w.mult; }
   }
   return out;
