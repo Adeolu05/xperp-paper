@@ -38,17 +38,22 @@ export default function Terminal() {
   const [opened, setOpened] = useState<{ url: string; id: string | null; token: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [feedKey, setFeedKey] = useState(0);
-  const [tail, setTail] = useState<{ ref: string; by?: string; coin: string } | null>(null);
+  const [tail, setTail] = useState<{ ref: string; by?: string; coin: string; fade: boolean } | null>(null);
 
-  // Tail mode: /?tail=<ref> pre-fills the ticket with that call's exact setup.
+  // Tail mode: /?tail=<ref> copies that call's setup. /?fade=<ref> takes the other side:
+  // opposite direction, with the caller's stop as your target and their target as your stop.
   useEffect(() => {
-    const ref = new URLSearchParams(window.location.search).get("tail");
+    const q0 = new URLSearchParams(window.location.search);
+    const fade = q0.has("fade");
+    const ref = q0.get("tail") ?? q0.get("fade");
     if (!ref) return;
     fetch(`/api/positions/${encodeURIComponent(ref)}`).then((r) => r.json()).then((j) => {
       if (!j.position) return;
       const q = j.position;
-      setCoin(q.c); setSide(q.s); setLev(q.l); setTp(q.t ? String(q.t) : ""); setSl(q.x ? String(q.x) : "");
-      setTail({ ref, by: q.by, coin: q.c });
+      setCoin(q.c); setLev(q.l);
+      if (fade) { setSide(q.s === 1 ? -1 : 1); setTp(q.x ? String(q.x) : ""); setSl(q.t ? String(q.t) : ""); }
+      else { setSide(q.s); setTp(q.t ? String(q.t) : ""); setSl(q.x ? String(q.x) : ""); }
+      setTail({ ref, by: q.by, coin: q.c, fade });
     }).catch(() => {});
   }, []);
 
@@ -118,7 +123,7 @@ export default function Terminal() {
     setBusy(true); setErr(null); setOpened(null); setCopied(false);
     try {
       const res = await fetch("/api/positions", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ coin, side: side === 1 ? "long" : "short", leverage: lev, margin: marginNum, tp: tp || null, sl: sl || null, by: by || undefined, tail: tail?.ref }) });
+        body: JSON.stringify({ coin, side: side === 1 ? "long" : "short", leverage: lev, margin: marginNum, tp: tp || null, sl: sl || null, by: by || undefined, tail: tail?.ref, fade: tail?.fade || undefined }) });
       const j = await res.json();
       if (!res.ok) { setErr(j.error ?? "Something went wrong."); return; }
       setOpened({ url: j.url, id: j.id, token: j.token });
@@ -187,8 +192,8 @@ export default function Terminal() {
         <aside className="panel ticket">
           {tail && (
             <div className="tailbanner">
-              <span>Tailing {tail.by ? `@${tail.by}'s` : "a"} {tail.coin} call. Same entry rules, your margin.</span>
-              <button type="button" onClick={() => { setTail(null); history.replaceState(null, "", "/"); }} aria-label="Stop tailing">✕</button>
+              <span>{tail.fade ? "Fading" : "Tailing"} {tail.by ? `@${tail.by}'s` : "a"} {tail.coin} call. {tail.fade ? "Opposite side, their stop is your target." : "Same setup, your margin."}</span>
+              <button type="button" onClick={() => { setTail(null); history.replaceState(null, "", "/"); }} aria-label={tail.fade ? "Stop fading" : "Stop tailing"}>✕</button>
             </div>
           )}
           <div className="seg" role="group" aria-label="Side">

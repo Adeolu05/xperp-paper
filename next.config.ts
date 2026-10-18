@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // The OG image route reads coin logos from disk; make sure they ship with it.
-  outputFileTracingIncludes: { "/og/[token]": ["./public/coins/**/*"] },
+  outputFileTracingIncludes: { "/og/[token]": ["./public/coins/**/*", "./assets/fonts/*.woff"] },
   // Crawlers that must get metadata in <head> (not streamed). Next's default list
   // already covers Twitterbot, Discord, Slack, WhatsApp, Facebook, LinkedIn;
   // this adds Telegram, iMessage, Signal and generic preview bots.

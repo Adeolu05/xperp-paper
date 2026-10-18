@@ -14,8 +14,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!r) return { title: "Position not found" };
   const p = r.position;
   const base = await baseUrl();
-  const title = `${p.c} ${sideName(p.s)} ${p.l}x · entry ${fmtPrice(p.e)}`;
-  const description = `${p.by ? `@${p.by} · ` : ""}TP ${p.t ? fmtPrice(p.t) : "none"} · SL ${p.x ? fmtPrice(p.x) : "none"} · paper position, live PnL`;
+  const title = `${p.by ? `@${p.by}` : "A trader"} is ${sideName(p.s)} ${p.c} ${p.l}x`;
+  const description = `Entry ${fmtPrice(p.e)}. Target ${p.t ? fmtPrice(p.t) : "none"}, stop ${p.x ? fmtPrice(p.x) : "none"}. Live PnL, tail or fade it.`;
   return {
     title,
     description,

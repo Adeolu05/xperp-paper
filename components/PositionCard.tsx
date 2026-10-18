@@ -103,6 +103,8 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
   const statusText = { open: "Open", tp: "Target hit", sl: "Stopped out", liq: "Liquidated" }[outcome.status];
   const elapsed = (closed && outcome.exitTime ? outcome.exitTime : now) - p.ts;
   const tailHref = `/?tail=${encodeURIComponent(shareRef ?? "")}`;
+  const fadeHref = `/?fade=${encodeURIComponent(shareRef ?? "")}`;
+  const other = sideName(p.s === 1 ? -1 : 1);
 
   return (
     <article className={`card${embed ? " embed" : ""}`} aria-live="polite">
@@ -112,7 +114,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
             <CoinIcon coin={p.c} size={embed ? 24 : 30} />
             <span className="coin">{p.c}</span>
             <span className={`side ${sideName(p.s)}`}>{sideName(p.s).toUpperCase()} {p.l}x</span>
-            {p.tl && <span className="tailtag">tail</span>}
+            {p.tl && <span className="tailtag">{p.fd ? "fade" : "tail"}</span>}
           </div>
           <div className="by">{p.by ? `@${p.by} · ` : ""}paper · {new Date(p.ts).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</div>
         </div>
@@ -163,7 +165,8 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         <span>{p.src === "x" && p.ref ? <a href={p.ref} target="_blank" rel="noreferrer">called on X</a> : "paper · no real money"}</span>
         <span className="foot-actions">
           {embed && pageUrl && <a className="linkbtn" href={pageUrl} target="_blank" rel="noreferrer">Open ↗</a>}
-          {shareRef && !closed && <a className={`tailbtn ${sideName(p.s)}`} href={tailHref} target={embed ? "_blank" : undefined} rel="noreferrer">Tail {sideName(p.s)} →</a>}
+          {shareRef && !closed && <a className={`tailbtn ${sideName(p.s)}`} href={tailHref} target={embed ? "_blank" : undefined} rel="noreferrer">Tail {sideName(p.s)}</a>}
+          {shareRef && !closed && <a className={`tailbtn fade ${other}`} href={fadeHref} target={embed ? "_blank" : undefined} rel="noreferrer">Fade {other}</a>}
         </span>
       </footer>
     </article>

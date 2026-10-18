@@ -1,6 +1,6 @@
 // Generates public/coins/<SYMBOL>.svg for every Hyperliquid perp (runs as `prebuild`).
-//   1. @web3icons/core (MIT)        — branded token icons, widest coverage
-//   2. cryptocurrency-icons (CC0)   — fills gaps
+//   1. cryptocurrency-icons (CC0)   — full coin icons (mark on its own coloured disc)
+//   2. @web3icons/core (MIT)        — bare branded marks, much wider coverage
 // Only coins listed on Hyperliquid right now are written (fetched from the public API);
 // if that fetch fails (offline), every icon is written. Coins in neither pack get a
 // lettered badge at render time. public/coins is generated, not committed.
@@ -11,8 +11,16 @@ const out = path.join(root, "public", "coins");
 
 const found = new Map();
 
-// 1) web3icons: each icon is a JS module exporting an SVG string.
 const nm = path.join(root, "node_modules");
+
+// 1) cryptocurrency-icons: complete coin icons.
+const ciDir = path.join(nm, "cryptocurrency-icons", "svg", "color");
+for (const f of fs.readdirSync(ciDir)) {
+  const sym = f.replace(/\.svg$/, "").toUpperCase();
+  found.set(sym, fs.readFileSync(path.join(ciDir, f), "utf8"));
+}
+
+// 2) web3icons for anything still missing. Each icon is a JS module exporting an SVG string.
 const w3dir = path.join(nm, "@web3icons", "core", "dist", "svgs", "tokens", "branded");
 for (const f of fs.readdirSync(w3dir)) {
   if (!f.endsWith(".svg.js")) continue;
@@ -21,14 +29,7 @@ for (const f of fs.readdirSync(w3dir)) {
   const m = src.match(/'(<svg[\s\S]*?<\/svg>)(?:\\n)?'/) ?? src.match(/"(<svg[\s\S]*?<\/svg>)"/) ?? src.match(/`(<svg[\s\S]*?<\/svg>)`/);
   if (!m) continue;
   const svg = m[1].replace(/\\n/g, "\n").replace(/\\'/g, "'").replace(/ class="web3icons"/, "");
-  found.set(sym, svg);
-}
-
-// 2) cryptocurrency-icons for anything still missing.
-const ciDir = path.join(nm, "cryptocurrency-icons", "svg", "color");
-for (const f of fs.readdirSync(ciDir)) {
-  const sym = f.replace(/\.svg$/, "").toUpperCase();
-  if (!found.has(sym)) found.set(sym, fs.readFileSync(path.join(ciDir, f), "utf8"));
+  if (!found.has(sym)) found.set(sym, svg);
 }
 
 // Hyperliquid perp names. "kPEPE" style (1000x units) maps to the PEPE icon.

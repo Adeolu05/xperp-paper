@@ -16,6 +16,7 @@ export interface Position {
   src: "web" | "x";
   ref?: string; // tweet URL when opened from X
   tl?: string; // id/token of the position this one tails (copy-trade)
+  fd?: 1; // set when this position fades (takes the other side of) `tl`
   n: string; // nonce, makes every link unique
 }
 
