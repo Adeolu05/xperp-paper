@@ -26,7 +26,8 @@ const TRY = TRY_AT >= 0 ? process.argv.slice(TRY_AT + 1).join(" ").trim() : null
 const DRY = TRY !== null || process.env.DRY_RUN === "1" || process.argv.includes("--dry"); // --dry works on Windows too
 const POLL = Number(process.env.POLL_SECONDS ?? 45) * 1000;
 const CHECK = Number(process.env.OUTCOME_CHECK_SECONDS ?? 120) * 1000;
-const STATE = path.join(here, "state.json");
+// On a host with a persistent volume, point STATE_DIR at it so a redeploy keeps the last-seen mention.
+const STATE = path.join(process.env.STATE_DIR || here, "state.json");
 
 const x = TRY !== null ? (null as unknown as TwitterApi) : new TwitterApi({
   appKey: must("X_API_KEY"),
@@ -54,6 +55,13 @@ async function main() {
     save();
   }
   log(`running as @${state.botHandle} → ${BASE}${DRY ? " (DRY RUN)" : ""}`);
+  // Fresh state (first run, or the host wiped the disk): don't work through the backlog of old
+  // mentions, which could mean replying to things from days ago. Start from the newest one.
+  if (!state.sinceId && !DRY) {
+    const latest = await x.v2.userMentionTimeline(state.botId!, { max_results: 5 });
+    const newest = (latest.data?.data ?? []).map((t) => t.id).sort((a, b) => (BigInt(a) < BigInt(b) ? 1 : -1))[0];
+    if (newest) { state.sinceId = newest; save(); log(`no saved state: starting after mention ${newest}`); }
+  }
   await pollMentions();
   await checkOutcomes();
   setInterval(() => pollMentions().catch((e) => log("poll error", e?.message ?? e)), POLL);
