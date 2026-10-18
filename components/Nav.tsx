@@ -21,7 +21,7 @@ export default function Nav({ right }: { right?: React.ReactNode }) {
       </div>
       <div className="navr">
         {right}
-        <Link href="/trade" className="live" title="Live Hyperliquid price — open a call"><span className="dot" />BTC {btc ? <b>{fmtPrice(btc)}</b> : <span className="muted">…</span>}</Link>
+        <Link href="/trade" className="live" title="Live Hyperliquid price. Click to open a call"><span className="dot" />BTC {btc ? <b>{fmtPrice(btc)}</b> : <span className="muted">…</span>}</Link>
       </div>
     </nav>
   );

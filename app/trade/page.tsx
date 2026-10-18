@@ -1,7 +1,8 @@
+import type { Metadata } from "next";
 import Nav from "@/components/Nav";
 import Terminal from "@/components/Terminal";
 
-export const metadata = { title: "Trade — xPerp paper", description: "Open a paper perp at the live Hyperliquid price and get a card you can post." };
+export const metadata: Metadata = { title: "Trade | xPerp paper", description: "Open a paper perp at the live Hyperliquid price and get a card you can post.", openGraph: { title: "Trade | xPerp paper", description: "Open a paper perp at the live Hyperliquid price and get a card you can post.", images: ["/brand-og"] }, twitter: { card: "summary_large_image", title: "Trade | xPerp paper", description: "Open a paper perp at the live Hyperliquid price and get a card you can post.", images: ["/brand-og"] } };
 
 export default function Trade() {
   return (

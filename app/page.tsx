@@ -8,10 +8,8 @@ import Tape from "@/components/landing/Tape";
 import { getMany, listIds, storeEnabled } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "xPerp paper — trading calls with receipts",
-  description: "Tweet a long or short at @xPerpBot. It opens a paper perp at the live Hyperliquid price and replies with a card that stays live inside X: PnL, target, stop, and a Tail button for everyone else.",
-};
+// Title, description and share image come from the layout defaults.
+export const metadata: Metadata = {};
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 

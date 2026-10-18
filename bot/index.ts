@@ -1,4 +1,4 @@
-// @xPerpBot — mention bot.
+// @xPerpBot, mention bot.
 //
 //  1. Poll mentions of the bot account.
 //  2. For each new mention: POST the tweet text to /api/positions (src: "x").
@@ -19,7 +19,7 @@ loadEnv(path.join(here, ".env"));
 
 const BASE = (process.env.XPERP_BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const SECRET = must("BOT_SECRET");
-// `npm run try "long btc 50x tp 120k sl 100k"` — no X keys needed: sends the text to the
+// `npm run try "long btc 50x tp 120k sl 100k"`, no X keys needed: sends the text to the
 // web app exactly like a mention would and prints the reply the bot would post.
 const TRY_AT = process.argv.indexOf("--try");
 const TRY = TRY_AT >= 0 ? process.argv.slice(TRY_AT + 1).join(" ").trim() : null;
@@ -95,7 +95,7 @@ async function handleCall(tweetId: string | null, handle: string, text: string) 
   const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; position?: { c: string; s: 1 | -1; l: number; e: number; t: number | null; x: number | null }; liquidation?: number };
 
   let reply: string;
-  if (r.status === 403) { log("BOT_SECRET rejected by the web app — it must match Vercel's BOT_SECRET exactly."); }
+  if (r.status === 403) { log("BOT_SECRET rejected by the web app: it must match Vercel's BOT_SECRET exactly."); }
   if (!r.ok || !j.position) {
     reply = `@${handle} couldn't read that. ${j.error ?? ""}\nTry: "@${state.botHandle} long BTC 20x tp 90k sl 75k"`;
   } else {
@@ -145,7 +145,7 @@ async function checkOutcomes() {
     if (o.outcome.status === "open" || o.notified) continue;
     const p = it.position;
     const word = ({ tp: "✅ TARGET HIT", sl: "🛑 STOPPED OUT", liq: "💀 LIQUIDATED", closed: "⏹ CLOSED" } as Record<string, string>)[o.outcome.status] ?? o.outcome.status.toUpperCase();
-    const text = `${word} — @${p.by} ${p.s === 1 ? "long" : "short"} ${p.c} ${p.l}x closed at ${fmt(o.outcome.exitPrice ?? 0)} (${o.pnlPct! >= 0 ? "+" : ""}${o.pnlPct!.toFixed(1)}%)\n${BASE}/p/${it.id}`;
+    const text = `${word}: @${p.by} ${p.s === 1 ? "long" : "short"} ${p.c} ${p.l}x closed at ${fmt(o.outcome.exitPrice ?? 0)} (${o.pnlPct! >= 0 ? "+" : ""}${o.pnlPct!.toFixed(1)}%)\n${BASE}/p/${it.id}`;
     await post(text, it.tweetId);
     await fetch(`${BASE}/api/positions/${it.id}`, {
       method: "PATCH",

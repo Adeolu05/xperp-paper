@@ -43,10 +43,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ handle: st
         </div>
 
         <div style={{ display: "flex", gap: 16 }}>
-          <Stat k="WIN RATE" v={wr == null ? "—" : `${Math.round(wr * 100)}%`} c={wr == null ? MUTED : wr >= 0.5 ? UP : DOWN} sub="over closed calls" />
-          <Stat k="AVG RETURN" v={s.avgReturn == null ? "—" : pct(s.avgReturn)} c={tone} sub="per closed call" />
-          <Stat k="BEST" v={s.best?.pnlPct == null ? "—" : pct(s.best.pnlPct)} c={UP} sub={s.best ? `${s.best.position.c} ${s.best.position.s === 1 ? "long" : "short"} ${s.best.position.l}x` : undefined} />
-          <Stat k="WORST" v={s.worst?.pnlPct == null ? "—" : pct(s.worst.pnlPct)} c={DOWN} sub={s.worst ? `${s.worst.position.c} ${s.worst.position.s === 1 ? "long" : "short"} ${s.worst.position.l}x` : undefined} />
+          <Stat k="WIN RATE" v={wr == null ? "-" : `${Math.round(wr * 100)}%`} c={wr == null ? MUTED : wr >= 0.5 ? UP : DOWN} sub="over closed calls" />
+          <Stat k="AVG RETURN" v={s.avgReturn == null ? "-" : pct(s.avgReturn)} c={tone} sub="per closed call" />
+          <Stat k="BEST" v={s.best?.pnlPct == null ? "-" : pct(s.best.pnlPct)} c={UP} sub={s.best ? `${s.best.position.c} ${s.best.position.s === 1 ? "long" : "short"} ${s.best.position.l}x` : undefined} />
+          <Stat k="WORST" v={s.worst?.pnlPct == null ? "-" : pct(s.worst.pnlPct)} c={DOWN} sub={s.worst ? `${s.worst.position.c} ${s.worst.position.s === 1 ? "long" : "short"} ${s.worst.position.l}x` : undefined} />
         </div>
 
         <span style={{ fontSize: 22, color: MUTED }}>Every call stamped at the moment it was made. Paper positions on Hyperliquid prices.</span>

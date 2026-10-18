@@ -8,7 +8,7 @@ import { storeEnabled } from "@/lib/store";
 import { fmtPct } from "@/lib/position";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Leaders — xPerp", description: "Callers ranked on settled calls made through the bot." };
+export const metadata: Metadata = { title: "Leaders | xPerp", description: "Callers ranked on settled calls made through the bot.", openGraph: { title: "Leaders | xPerp", description: "Callers ranked on settled calls made through the bot.", images: ["/brand-og"] }, twitter: { card: "summary_large_image", title: "Leaders | xPerp", description: "Callers ranked on settled calls made through the bot.", images: ["/brand-og"] } };
 
 const BOT = process.env.NEXT_PUBLIC_BOT_HANDLE ?? "xPerpBot";
 
@@ -38,7 +38,7 @@ export default async function Leaders() {
                   <td className="num muted">{s.wins}W {s.losses}L</td>
                   <td className="num muted">{s.open}</td>
                   <td className="num muted hide-sm">{s.avgLeverage?.toFixed(0)}x</td>
-                  <td className={`num hide-sm ${s.streak?.kind === "win" ? "up" : "down"}`}>{s.streak ? `${s.streak.n}${s.streak.kind === "win" ? "W" : "L"}` : "—"}</td>
+                  <td className={`num hide-sm ${s.streak?.kind === "win" ? "up" : "down"}`}>{s.streak ? `${s.streak.n}${s.streak.kind === "win" ? "W" : "L"}` : "-"}</td>
                 </tr>
               ))}
             </tbody>
@@ -55,7 +55,7 @@ export default async function Leaders() {
                 <tr key={s.handle}>
                   <td><Link className="caller" href={`/u/${s.handle}`}><Avatar handle={s.handle} size={24} />@{s.handle}</Link></td>
                   <td className="num">{s.calls}</td><td className="num">{s.closed}</td><td className="num">{s.open}</td>
-                  <td className="num muted">{s.web ? `${s.web} unverified` : "—"}</td>
+                  <td className="num muted">{s.web ? `${s.web} unverified` : "-"}</td>
                   <td className="muted">{MIN_CLOSED - s.closed} more settled</td>
                 </tr>
               ))}

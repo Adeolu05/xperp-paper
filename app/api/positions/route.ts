@@ -1,4 +1,4 @@
-// POST /api/positions — open a paper position and get its share link.
+// POST /api/positions, open a paper position and get its share link.
 // This is the endpoint the X bot calls later: send { text, by, src: "x", ref }.
 //
 // Body (either a structured order or free text):

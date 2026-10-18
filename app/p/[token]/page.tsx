@@ -57,7 +57,7 @@ export default async function PositionPage({ params }: Props) {
   const who = p.by ? `@${p.by}` : "A paper";
   const tweet = settled
     ? `${who} ${sideName(p.s)} ${p.c} ${p.l}x from ${fmtPrice(p.e)} → ${STATUS_LABEL[settled.status].toLowerCase()}, ${fmtPct(settled.pnlPct)} in ${fmtAgo(settled.exitTime - p.ts)}`
-    : `${who} ${sideName(p.s)} ${p.c} ${p.l}x from ${fmtPrice(p.e)}${p.t ? `, target ${fmtPrice(p.t)}` : ""}${p.x ? `, stop ${fmtPrice(p.x)}` : ""} — live PnL:`;
+    : `${who} ${sideName(p.s)} ${p.c} ${p.l}x from ${fmtPrice(p.e)}${p.t ? `, target ${fmtPrice(p.t)}` : ""}${p.x ? `, stop ${fmtPrice(p.x)}` : ""}. Live PnL:`;
 
   // Rail context (needs the store): the caller's record and other open calls, and this market's other open calls.
   const rail: RailData = { stats: null, theirs: [], sameMarket: [] };

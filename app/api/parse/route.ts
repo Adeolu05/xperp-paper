@@ -1,4 +1,4 @@
-// POST /api/parse { text } — dry run of the tweet parser (for building the bot).
+// POST /api/parse { text }, dry run of the tweet parser (for building the bot).
 import { NextResponse } from "next/server";
 import { parseCall } from "@/lib/parse";
 

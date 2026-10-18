@@ -155,7 +155,7 @@ export default function Terminal() {
   }
   async function copy(t: string) { try { await navigator.clipboard.writeText(t); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {} }
   const BOT_HANDLE = process.env.NEXT_PUBLIC_BOT_HANDLE ?? "xPerpBot";
-  const tweetText = opened ? `${sideName(opened.position.s)} ${opened.position.c} ${opened.position.l}x from ${fmtPrice(opened.position.e)}${opened.position.t ? `, target ${fmtPrice(opened.position.t)}` : ""}${opened.position.x ? `, stop ${fmtPrice(opened.position.x)}` : ""} — paper call via @${BOT_HANDLE}, live PnL:` : "";
+  const tweetText = opened ? `${sideName(opened.position.s)} ${opened.position.c} ${opened.position.l}x from ${fmtPrice(opened.position.e)}${opened.position.t ? `, target ${fmtPrice(opened.position.t)}` : ""}${opened.position.x ? `, stop ${fmtPrice(opened.position.x)}` : ""}. Paper call via @${BOT_HANDLE}, live PnL:` : "";
   const tweetHref = opened ? `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}&url=${encodeURIComponent(opened.url)}` : "#";
   const reset = () => { setOpened(null); setErr(null); setCopied(false); setPreviewEntry(null); };
 
@@ -268,7 +268,7 @@ export default function Terminal() {
           <dl className="summary">
             <div><dt>Entry</dt><dd>{price ? fmtPrice(price) : "…"}</dd></div>
             <div><dt>Liquidation</dt><dd className="down">{liq ? fmtPrice(liq) : "…"}</dd></div>
-            <div><dt>Risk to reward</dt><dd>{rr != null ? `1 : ${rr.toFixed(2)}` : "—"}</dd></div>
+            <div><dt>Risk to reward</dt><dd>{rr != null ? `1 : ${rr.toFixed(2)}` : "-"}</dd></div>
             <div><dt>Fees</dt><dd className="muted">none, it's paper</dd></div>
           </dl>
 

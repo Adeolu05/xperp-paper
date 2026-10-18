@@ -1,5 +1,5 @@
 // POST /api/positions/:ref/close  -> settle an open call at the current mark, before any level hits.
-//   Caller from the site: body { token } — the signed token only the opener's browser has.
+//   Caller from the site: body { token }, the signed token only the opener's browser has.
 //   Bot (reply "@xPerpBot close"): Authorization: Bearer BOT_SECRET, body { by } matching the caller.
 import { NextResponse } from "next/server";
 import { resolveRef } from "@/lib/resolve";

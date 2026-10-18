@@ -51,7 +51,7 @@ export default async function Profile({ params }: Props) {
           <div>
             <h1 className="handle">@{handle}</h1>
             <div className="profile-sub">
-              {calls.length === 0 ? "No calls yet." : <>{calls.length} call{calls.length === 1 ? "" : "s"} since {s.firstCall ? fmtAgo(Date.now() - s.firstCall) : "—"} ago, {s.longs} long and {s.shorts} short{s.favouriteCoin ? <>, mostly {s.favouriteCoin}</> : null}.</>}
+              {calls.length === 0 ? "No calls yet." : <>{calls.length} call{calls.length === 1 ? "" : "s"} since {s.firstCall ? fmtAgo(Date.now() - s.firstCall) : "-"} ago, {s.longs} long and {s.shorts} short{s.favouriteCoin ? <>, mostly {s.favouriteCoin}</> : null}.</>}
               {" "}<a className="xlink" href={`https://x.com/${handle}`} target="_blank" rel="noreferrer">x.com/{handle}</a>
             </div>
             <div className="proof">
@@ -61,11 +61,11 @@ export default async function Profile({ params }: Props) {
           </div>
         </div>
         <dl className="profile-stats">
-          <div><dt>Win rate</dt><dd className="num">{s.winRate == null ? "—" : `${Math.round(s.winRate * 100)}%`}<small>{s.wins}W {s.losses}L</small></dd></div>
-          <div><dt>Avg return</dt><dd className={`num ${pctClass(s.avgReturn)}`}>{s.avgReturn == null ? "—" : fmtPct(s.avgReturn)}<small>per closed call</small></dd></div>
-          <div><dt>Total return</dt><dd className={`num ${pctClass(s.totalReturn)}`}>{s.totalReturn == null ? "—" : fmtPct(s.totalReturn)}<small>as if every call risked $100</small></dd></div>
+          <div><dt>Win rate</dt><dd className="num">{s.winRate == null ? "-" : `${Math.round(s.winRate * 100)}%`}<small>{s.wins}W {s.losses}L</small></dd></div>
+          <div><dt>Avg return</dt><dd className={`num ${pctClass(s.avgReturn)}`}>{s.avgReturn == null ? "-" : fmtPct(s.avgReturn)}<small>per closed call</small></dd></div>
+          <div><dt>Total return</dt><dd className={`num ${pctClass(s.totalReturn)}`}>{s.totalReturn == null ? "-" : fmtPct(s.totalReturn)}<small>as if every call risked $100</small></dd></div>
           <div><dt>Open</dt><dd className="num">{s.open}<small>live right now</small></dd></div>
-          <div><dt>Avg leverage</dt><dd className="num">{s.avgLeverage == null ? "—" : `${s.avgLeverage.toFixed(0)}x`}<small>{s.streak ? `${s.streak.n} ${s.streak.kind}${s.streak.n === 1 ? "" : s.streak.kind === "win" ? "s" : "es"} in a row` : "no closed calls"}</small></dd></div>
+          <div><dt>Avg leverage</dt><dd className="num">{s.avgLeverage == null ? "-" : `${s.avgLeverage.toFixed(0)}x`}<small>{s.streak ? `${s.streak.n} ${s.streak.kind}${s.streak.n === 1 ? "" : s.streak.kind === "win" ? "s" : "es"} in a row` : "no closed calls"}</small></dd></div>
         </dl>
       </header>
 
@@ -100,8 +100,8 @@ export default async function Profile({ params }: Props) {
                         <td className="num muted">{fmtAgo(Date.now() - r.position.ts)}</td>
                         <td className="num">{fmtPrice(r.position.e)}</td>
                         <td className="num">{r.exitPrice ? fmtPrice(r.exitPrice) : r.markPrice ? fmtPrice(r.markPrice) : "…"}</td>
-                        <td className="num muted hide-sm">{r.position.t ? fmtPrice(r.position.t) : "—"}</td>
-                        <td className="num muted hide-sm">{r.position.x ? fmtPrice(r.position.x) : "—"}</td>
+                        <td className="num muted hide-sm">{r.position.t ? fmtPrice(r.position.t) : "-"}</td>
+                        <td className="num muted hide-sm">{r.position.x ? fmtPrice(r.position.x) : "-"}</td>
                       </tr>
                     ))}
                   </tbody>

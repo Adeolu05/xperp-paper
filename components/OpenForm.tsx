@@ -73,7 +73,7 @@ export default function OpenForm() {
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {}
   }
 
-  const tweet = opened ? `https://twitter.com/intent/tweet?text=${encodeURIComponent(`${side === 1 ? "Long" : "Short"} ${coin} ${lev}x${tp ? ` tp ${tp}` : ""}${sl ? ` sl ${sl}` : ""} — paper position, live PnL:`)}&url=${encodeURIComponent(opened.url)}` : "";
+  const tweet = opened ? `https://twitter.com/intent/tweet?text=${encodeURIComponent(`${side === 1 ? "Long" : "Short"} ${coin} ${lev}x${tp ? ` tp ${tp}` : ""}${sl ? ` sl ${sl}` : ""}. Paper position, live PnL:`)}&url=${encodeURIComponent(opened.url)}` : "";
 
   return (
     <div className="form">

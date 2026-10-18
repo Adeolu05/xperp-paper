@@ -66,8 +66,8 @@ export default function CallsTable({ mids }: { mids: Record<string, number> }) {
                     <td className="mono muted">{fmtAgo(now - p.ts)}</td>
                     <td className="mono">{fmtPrice(p.e)}</td>
                     <td className="mono">{mark ? fmtPrice(mark) : "…"}</td>
-                    <td className="mono muted hide-sm">{p.t ? fmtPrice(p.t) : "—"}</td>
-                    <td className="mono muted hide-sm">{p.x ? fmtPrice(p.x) : "—"}</td>
+                    <td className="mono muted hide-sm">{p.t ? fmtPrice(p.t) : "-"}</td>
+                    <td className="mono muted hide-sm">{p.x ? fmtPrice(p.x) : "-"}</td>
                   </tr>
                 );
               })}

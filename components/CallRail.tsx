@@ -30,10 +30,10 @@ export default function CallRail({ p, tails, data }: { p: Position; tails: numbe
           </Link>
           {s && s.closed > 0 && (
             <dl className="railstats">
-              <div><dt>Win rate</dt><dd>{s.winRate == null ? "—" : `${Math.round(s.winRate * 100)}%`}</dd></div>
-              <div><dt>Avg return</dt><dd className={pctClass(s.avgReturn)}>{s.avgReturn == null ? "—" : fmtPct(s.avgReturn)}</dd></div>
+              <div><dt>Win rate</dt><dd>{s.winRate == null ? "-" : `${Math.round(s.winRate * 100)}%`}</dd></div>
+              <div><dt>Avg return</dt><dd className={pctClass(s.avgReturn)}>{s.avgReturn == null ? "-" : fmtPct(s.avgReturn)}</dd></div>
               <div><dt>Record</dt><dd>{s.wins}W {s.losses}L</dd></div>
-              <div><dt>Streak</dt><dd className={s.streak?.kind === "win" ? "up" : s.streak ? "down" : ""}>{s.streak ? `${s.streak.n}${s.streak.kind === "win" ? "W" : "L"}` : "—"}</dd></div>
+              <div><dt>Streak</dt><dd className={s.streak?.kind === "win" ? "up" : s.streak ? "down" : ""}>{s.streak ? `${s.streak.n}${s.streak.kind === "win" ? "W" : "L"}` : "-"}</dd></div>
             </dl>
           )}
           {s && s.closed === 0 && s.calls > 0 && <p className="railnote">Nothing settled yet, so no record to show. {s.open} open right now.</p>}

@@ -143,7 +143,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
       <div className="pnlbox">
         <span className="pnl-label">{closed ? statusText : "Live PnL"}</span>
         <div className="pnl-row">
-          <span className="big">{pct == null ? "—" : fmtPct(pct)}</span>
+          <span className="big">{pct == null ? "-" : fmtPct(pct)}</span>
           {pct != null && !flat && <Arrow up={win} />}
         </div>
         <span className="sub">

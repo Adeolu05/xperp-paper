@@ -132,7 +132,7 @@ export function checkDraft(d: Draft, price: number) {
 }
 
 export function fmtPrice(n: number): string {
-  if (!Number.isFinite(n)) return "—";
+  if (!Number.isFinite(n)) return "-";
   const abs = Math.abs(n);
   const opts: Intl.NumberFormatOptions =
     abs >= 100 ? { maximumFractionDigits: 2, minimumFractionDigits: 2 }
