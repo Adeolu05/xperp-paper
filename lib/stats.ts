@@ -6,6 +6,7 @@ export interface CallRow {
   position: Position;
   status: "open" | "tp" | "sl" | "liq";
   pnlPct: number | null; // live for open, final for closed
+  markPrice: number | null; // current mark for open rows
   exitPrice: number | null;
   exitTime: number | null;
   tweetId: string | null;

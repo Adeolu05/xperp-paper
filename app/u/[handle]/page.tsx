@@ -80,7 +80,7 @@ export default async function Profile({ params }: Props) {
                         <td><Link href={`/p/${r.id}`} className="mcoin rowlink"><CoinIcon coin={r.position.c} size={18} /><b>{r.position.c}</b></Link></td>
                         <td><span className={`side ${sideName(r.position.s)}`}>{sideName(r.position.s).toUpperCase()} {r.position.l}x</span></td>
                         <td className="num">{fmtPrice(r.position.e)}</td>
-                        <td className="num">{r.exitPrice ? fmtPrice(r.exitPrice) : "live"}</td>
+                        <td className="num">{r.exitPrice ? fmtPrice(r.exitPrice) : r.markPrice ? fmtPrice(r.markPrice) : "…"}</td>
                         <td className={`num ${pctClass(r.pnlPct)}`}>{r.pnlPct == null ? "…" : fmtPct(r.pnlPct)}</td>
                         <td className="num muted">{r.position.t ? fmtPrice(r.position.t) : "—"}</td>
                         <td className="num muted">{r.position.x ? fmtPrice(r.position.x) : "—"}</td>

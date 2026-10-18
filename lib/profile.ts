@@ -21,23 +21,26 @@ export async function loadCalls(handle: string, limit = 200): Promise<CallRow[]>
   for (let i = 0; i < open.length; i += 6) {
     await Promise.all(open.slice(i, i + 6).map(async (s) => {
       try {
-        const { outcome, pnlPct: live } = await computeOutcome(s.position);
+        const { outcome, pnlPct: live, price } = await computeOutcome(s.position);
         if (outcome.status !== "open") {
           s.closed = { status: outcome.status, exitPrice: outcome.exitPrice as number, exitTime: outcome.exitTime as number, pnlPct: pnlPct(s.position, outcome.exitPrice as number) };
           await updatePosition(s).catch(() => {});
         } else {
-          (s as Stored & { _live?: number | null })._live = live;
+          (s as Stored & { _live?: number | null; _mark?: number | null })._live = live;
+          (s as Stored & { _live?: number | null; _mark?: number | null })._mark = price;
         }
       } catch {}
     }));
   }
   for (const s of stored) {
     const live = (s as Stored & { _live?: number | null })._live ?? null;
+    const mark = (s as Stored & { _mark?: number | null })._mark ?? null;
     rows.push({
       id: s.id,
       position: s.position,
       status: s.closed?.status ?? "open",
       pnlPct: s.closed ? s.closed.pnlPct : live,
+      markPrice: s.closed ? null : mark,
       exitPrice: s.closed?.exitPrice ?? null,
       exitTime: s.closed?.exitTime ?? null,
       tweetId: s.tweetId ?? null,

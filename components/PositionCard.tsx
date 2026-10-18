@@ -36,6 +36,9 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         if (!alive) return;
         setOutcome((o) => (o.status === "open" ? resolveOutcome(p, hist) : o));
         setCandles(bars);
+        // Seed the mark from the newest candle so PnL shows at once; the live feed takes over on its first tick.
+        const seed = (bars.length ? bars : hist).at(-1)?.c;
+        if (seed) setPrice((cur) => cur ?? seed);
       } catch {}
     };
     load();

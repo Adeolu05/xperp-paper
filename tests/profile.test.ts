@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { computeStats, type CallRow } from "../lib/stats.ts";
 
 const mk = (i: number, c: string, s: 1 | -1, l: number, status: CallRow["status"], pnl: number | null): CallRow => ({
-  id: `id${i}`, position: { v: 1, c, s, l, m: 100, e: 100, t: null, x: null, ts: 1000 + i, src: "web", n: "n" }, status, pnlPct: pnl, exitPrice: status === "open" ? null : 100, exitTime: status === "open" ? null : 2000 + i, tweetId: null,
+  id: `id${i}`, position: { v: 1, c, s, l, m: 100, e: 100, t: null, x: null, ts: 1000 + i, src: "web", n: "n" }, status, pnlPct: pnl, markPrice: null, exitPrice: status === "open" ? null : 100, exitTime: status === "open" ? null : 2000 + i, tweetId: null,
 });
 
 test("computeStats: empty profile", () => {
