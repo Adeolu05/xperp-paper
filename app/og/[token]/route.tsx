@@ -5,7 +5,7 @@
 import { ImageResponse } from "next/og";
 import fs from "node:fs";
 import path from "node:path";
-import { getCandles, getMids } from "@/lib/hl";
+import { getCandles, getMids } from "@/lib/prices";
 import { liqPrice, liveOutcome, normalizeTheme, pnlPct, pnlUsd, resolveOutcome, STATUS_LABEL, type Outcome } from "@/lib/position";
 import { resolveRef } from "@/lib/resolve";
 import { badgeText, brandColor } from "@/lib/coin-icon";
@@ -49,7 +49,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   let series: number[] = [];
   let outcome: Outcome = { status: "open" };
   try {
-    const [mids, candles] = await Promise.all([getMids(), getCandles(p.c, Math.min(p.ts, Date.now() - 3_600_000))]);
+    const [mids, candles] = await Promise.all([getMids([p.c]), getCandles(p.c, Math.min(p.ts, Date.now() - 3_600_000))]);
     price = mids[p.c] ?? null;
     outcome = resolveOutcome(p, candles);
     if (outcome.status === "open" && price) outcome = liveOutcome(p, price);

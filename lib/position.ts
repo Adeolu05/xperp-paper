@@ -16,7 +16,7 @@ export interface Position {
   s: Side;
   l: number; // leverage
   m: number; // paper margin in USD
-  e: number; // entry price (taken from Hyperliquid at open time, server-side)
+  e: number; // entry price (from the price source, Pyth by default, at open time, server-side)
   t: number | null; // take profit
   x: number | null; // stop loss
   ts: number; // open time (ms)

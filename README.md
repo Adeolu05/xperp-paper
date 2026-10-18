@@ -101,7 +101,7 @@ Live prices come from one shared feed in the browser (`lib/live.ts`), in this or
 2. **Pyth Hermes stream** (SSE, ~400ms): comes up automatically if Hyperliquid doesn't deliver within 4s or drops. Free public endpoint; set `NEXT_PUBLIC_PYTH_HERMES_URL` / `PYTH_HERMES_URL` for a paid or dedicated one. Symbols map to Pyth feed ids via `/api/pyth-feeds` (cached 1h).
 3. **Polling** our own `/api/mids` every 3s as a last resort.
 
-`NEXT_PUBLIC_PRICE_SOURCE=pyth` flips the order so Pyth leads and Hyperliquid is the backup; do that when real-money tails settle on a Pyth-priced venue such as Jupiter Perps. Displayed prices glide between ticks (`useTween`), and the card label says which feed is live.
+**Prices come from Pyth by default**: entries (Hermes latest price), outcomes and charts (Benchmarks 1-minute candles), closes, share images and the live ticker (Hermes stream, with polling of `/api/mids` as fallback). Hyperliquid is only used for market metadata: which perps exist, max leverage, 24h volume; markets without a Pyth feed are hidden. Set `PRICE_SOURCE=hl` and `NEXT_PUBLIC_PRICE_SOURCE=hl` to switch everything back to Hyperliquid. Displayed prices glide between ticks (`useTween`).
 
 ## Card themes
 

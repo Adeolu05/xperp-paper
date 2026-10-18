@@ -37,7 +37,7 @@ export default async function Landing({ searchParams }: Props) {
           <p className="kicker">Paper perps, posted on X</p>
           <h1>Call it in a tweet. Let the chart grade you.</h1>
           <p className="lede">
-            Tweet <b>@xPerpBot long BTC 20x tp 90k sl 75k</b>. It opens a paper position at the live Hyperliquid price
+            Tweet <b>@xPerpBot long BTC 20x tp 90k sl 75k</b>. It opens a paper position at the live Pyth price
             and replies with a card that stays live inside the post, with a Tail button for everyone reading. When your
             target or stop hits, it replies again with the result.
           </p>
@@ -65,7 +65,7 @@ export default async function Landing({ searchParams }: Props) {
           <li>
             <span className="n">2</span>
             <h3>The entry locks at the live price</h3>
-            <p>The position opens at Hyperliquid's mid price that second. Entry, target, stop and time are signed into the link, so a number can't be edited after the fact. Change one character and the link stops working.</p>
+            <p>The position opens at Pyth's live price that second. Entry, target, stop and time are signed into the link, so a number can't be edited after the fact. Change one character and the link stops working.</p>
           </li>
           <li>
             <span className="n">3</span>
@@ -75,7 +75,7 @@ export default async function Landing({ searchParams }: Props) {
           <li>
             <span className="n">4</span>
             <h3>The chart settles it</h3>
-            <p>Outcomes come from Hyperliquid 1-minute candles. When a candle touches your target you're paid out; when it touches your stop you're out. If both touch in the same candle, the stop wins. Every settled call lands on your profile.</p>
+            <p>Outcomes come from Pyth 1-minute candles. When a candle touches your target you're paid out; when it touches your stop you're out. If both touch in the same candle, the stop wins. Every settled call lands on your profile.</p>
           </li>
         </ol>
       </section>
@@ -106,7 +106,7 @@ export default async function Landing({ searchParams }: Props) {
       <section className="rules" aria-labelledby="rules">
         <h2 id="rules">The rules, in full</h2>
         <dl>
-          <div><dt>Prices</dt><dd>Hyperliquid perpetuals, mid price. The same feed its own traders see.</dd></div>
+          <div><dt>Prices</dt><dd>Pyth price feeds, the oracle many perp exchanges settle on. The markets listed are the perps Hyperliquid trades that Pyth also prices.</dd></div>
           <div><dt>Entry</dt><dd>The mid price at the second the call is opened. Never editable.</dd></div>
           <div><dt>Liquidation</dt><dd>Entry moved against you by 1 ÷ leverage, less a 0.5% buffer. A 20x long is gone at about −4.5%.</dd></div>
           <div><dt>Settlement</dt><dd>1-minute candles. High touches target, you win; low touches stop, you lose. Same candle, stop wins. A stop set beyond liquidation never fills; the liquidation does.</dd></div>
@@ -140,7 +140,7 @@ export default async function Landing({ searchParams }: Props) {
       </section>
 
       <footer className="foot">
-        <span>xPerp paper. Paper positions on Hyperliquid prices. Not advice, not custody, not a broker.</span>
+        <span>xPerp paper. Paper positions on Pyth prices. Not advice, not custody, not a broker.</span>
         <span><a href="https://github.com/Adeolu05/xperp-paper" target="_blank" rel="noreferrer">Source</a></span>
       </footer>
     </main>

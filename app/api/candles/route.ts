@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCandles, pickInterval } from "@/lib/hl";
+import { getCandles, pickInterval } from "@/lib/prices";
 import { cached } from "@/lib/cache";
 
 export const dynamic = "force-dynamic";

@@ -63,7 +63,7 @@ export default async function Leaders() {
           </table></div>
         </section>
       )}
-      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Settled means the target, the stop or the liquidation price was touched by a Hyperliquid 1-minute candle. Open calls don't count until then.</p>
+      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Settled means the target, the stop or the liquidation price was touched by a Pyth 1-minute candle. Open calls don't count until then.</p>
     </main>
   );
 }

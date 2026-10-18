@@ -26,12 +26,12 @@ async function allCryptoFeeds(): Promise<Map<string, string>> {
 }
 
 export async function GET(req: Request) {
-  const coins = (new URL(req.url).searchParams.get("coins") ?? "").split(",").map((c) => c.trim().toUpperCase()).filter(Boolean).slice(0, 50);
+  const coins = (new URL(req.url).searchParams.get("coins") ?? "").split(",").map((c) => c.trim()).filter(Boolean).slice(0, 120);
   try {
     const map = await cached("pyth-feeds", 3_600_000, allCryptoFeeds);
     const out: Record<string, string> = {};
     for (const c of coins) {
-      const base = /^K[A-Z]/.test(c) ? c.slice(1) : c; // kPEPE -> PEPE (price is per 1000 units; we scale client-side)
+      const base = /^k[A-Z]/.test(c) ? c.slice(1).toUpperCase() : c.toUpperCase(); // kPEPE -> PEPE (per 1000 units; scaled client-side)
       const id = map.get(base);
       if (id) out[c] = id;
     }

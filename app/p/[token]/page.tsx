@@ -9,7 +9,7 @@ import ShareBox from "@/components/ShareBox";
 import CallRail, { type RailData } from "@/components/CallRail";
 import { computeStats, loadCalls } from "@/lib/profile";
 import { getMany, openIds, storeEnabled } from "@/lib/store";
-import { getMids } from "@/lib/hl";
+import { getMids } from "@/lib/prices";
 import { pnlPct } from "@/lib/position";
 import { resolveRef } from "@/lib/resolve";
 import { tailCount } from "@/lib/store";
@@ -66,7 +66,7 @@ export default async function PositionPage({ params }: Props) {
       const [calls, open, mids] = await Promise.all([
         p.by ? loadCalls(p.by, 60) : Promise.resolve([]),
         openIds().then((ids) => getMany(ids.slice(0, 60))),
-        getMids().catch(() => ({} as Record<string, number>)),
+        getMids([p.c]).catch(() => ({} as Record<string, number>)),
       ]);
       if (p.by) rail.stats = computeStats(p.by, calls);
       rail.theirs = calls.filter((c) => c.status === "open" && c.id !== r.stored?.id).slice(0, 5);

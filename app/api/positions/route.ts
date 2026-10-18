@@ -5,7 +5,7 @@
 //   { coin: "BTC", side: "long", leverage: 50, margin: 100, tp: 90000, sl: 75000, by?: "coon" }
 //   { text: "Open 50x long on btc tp 90k sl 75k", by?: "coon", src?: "x", ref?: "<tweet url>" }
 import { NextResponse } from "next/server";
-import { getMids } from "@/lib/hl";
+import { getMids, SOURCE_NAME } from "@/lib/prices";
 import { parseCall } from "@/lib/parse";
 import { checkDraft, normalizeTheme, liqPrice, type Position, type Side } from "@/lib/position";
 import { newNonce, signPosition } from "@/lib/token";
@@ -45,12 +45,12 @@ export async function POST(req: Request) {
 
   let mids: Record<string, number>;
   try {
-    mids = await getMids();
+    mids = await getMids([coin]);
   } catch {
-    return NextResponse.json({ error: "Couldn't reach Hyperliquid for a price. Try again." }, { status: 502 });
+    return NextResponse.json({ error: `Couldn't get a ${SOURCE_NAME} price. Try again.` }, { status: 502 });
   }
   const price = mids[coin];
-  if (!price) return NextResponse.json({ error: `${coin} isn't a Hyperliquid perp market.` }, { status: 422 });
+  if (!price) return NextResponse.json({ error: `No ${SOURCE_NAME} price for ${coin}, so it can't be traded here.` }, { status: 422 });
 
   const { errors, warnings } = checkDraft({ coin, side, leverage, margin, tp, sl }, price);
   if (errors.length) return NextResponse.json({ error: errors[0], errors }, { status: 422 });

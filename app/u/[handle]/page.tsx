@@ -111,7 +111,7 @@ export default async function Profile({ params }: Props) {
         </section>
       ))}
 
-      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Paper positions. Entries are Hyperliquid prices at the moment of the call; outcomes use Hyperliquid 1-minute candles. Stops win ties with targets in the same candle.</p>
+      <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Paper positions. Entries are Pyth prices at the moment of the call; outcomes use Pyth 1-minute candles. Stops win ties with targets in the same candle.</p>
     </main>
   );
 }

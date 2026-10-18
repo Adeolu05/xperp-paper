@@ -49,7 +49,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ handle: st
           <Stat k="WORST" v={s.worst?.pnlPct == null ? "-" : pct(s.worst.pnlPct)} c={DOWN} sub={s.worst ? `${s.worst.position.c} ${s.worst.position.s === 1 ? "long" : "short"} ${s.worst.position.l}x` : undefined} />
         </div>
 
-        <span style={{ fontSize: 22, color: MUTED }}>Every call stamped at the moment it was made. Paper positions on Hyperliquid prices.</span>
+        <span style={{ fontSize: 22, color: MUTED }}>Every call stamped at the moment it was made. Paper positions on Pyth prices.</span>
       </div>
     ),
     { width: 1200, height: 630, fonts: fonts.length ? fonts : undefined, headers: { "cache-control": "public, max-age=60, s-maxage=60" } },

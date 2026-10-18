@@ -3,7 +3,7 @@ import "./globals.css";
 
 const SITE = (process.env.NEXT_PUBLIC_BASE_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "https://xperp-paper.vercel.app")).replace(/\/$/, "");
 const TITLE = "xPerp paper: trading calls with receipts";
-const DESC = "Tweet a long or short at @xPerpBot. It opens a paper perp at the live Hyperliquid price and replies with a card that stays live inside X, with PnL, target, stop and a Tail button.";
+const DESC = "Tweet a long or short at @xPerpBot. It opens a paper perp at the live Pyth price and replies with a card that stays live inside X, with PnL, target, stop and a Tail button.";
 
 // Defaults for every page. Call pages and profiles override the image with their own.
 export const metadata: Metadata = {

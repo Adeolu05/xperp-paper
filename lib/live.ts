@@ -1,10 +1,11 @@
 "use client";
 // One live-price source for the whole app.
 //
-//   1. Hyperliquid websocket (allMids): per-viewer connection, sub-second ticks, source of truth.
-//   2. Pyth Hermes stream (SSE): automatic fallback if HL doesn't connect or drops. ~400ms ticks.
-//      Free public endpoint by default; set NEXT_PUBLIC_PYTH_HERMES_URL for a paid/dedicated one.
-//   3. Polling our own cached /api/mids every 3s: last resort.
+//   Default (NEXT_PUBLIC_PRICE_SOURCE unset or "pyth"):
+//     1. Pyth Hermes stream (SSE), ~400ms ticks. Same source the server uses for entries and outcomes.
+//        Free public endpoint by default; set NEXT_PUBLIC_PYTH_HERMES_URL for a dedicated one.
+//     2. Polling our own /api/mids (also Pyth) every 3s if the stream can't connect.
+//   NEXT_PUBLIC_PRICE_SOURCE=hl: Hyperliquid websocket leads, Pyth stream, then polling, as fallbacks.
 //
 // Consumers get { prices, feed } where feed is "hl" | "pyth" | "poll" | "off".
 import { useEffect, useRef, useState } from "react";
@@ -15,7 +16,7 @@ export type Feed = "hl" | "pyth" | "poll" | "off";
 const HERMES = process.env.NEXT_PUBLIC_PYTH_HERMES_URL ?? "https://hermes.pyth.network";
 // Which feed leads. "hl" for Hyperliquid execution; "pyth" if real-money tails settle on a Pyth-priced
 // venue such as Jupiter Perps. The other one stays as fallback either way.
-const PRIMARY: "hl" | "pyth" = process.env.NEXT_PUBLIC_PRICE_SOURCE === "pyth" ? "pyth" : "hl";
+const PRIMARY: "hl" | "pyth" = process.env.NEXT_PUBLIC_PRICE_SOURCE === "hl" ? "hl" : "pyth";
 
 type Listener = (prices: Record<string, number>, feed: Feed) => void;
 
@@ -48,8 +49,9 @@ class LiveFeed {
   private start() {
     this.started = true;
     if (PRIMARY === "pyth") {
+      // Pyth only: never mix in another venue's prices. If the stream isn't up in 4s, poll /api/mids (Pyth).
       this.startPyth();
-      this.hlTimer = setTimeout(() => { if (this.feed !== "pyth") this.startHL(); }, 4000);
+      this.hlTimer = setTimeout(() => { if (this.feed !== "pyth") this.startPoll(); }, 4000);
       return;
     }
     this.startHL();
@@ -107,7 +109,13 @@ class LiveFeed {
           this.tick(upd);
         } catch {}
       };
-      this.es.onerror = () => { this.stopPyth(); if (this.feed !== "hl") { if (PRIMARY === "pyth" && !this.ws) this.startHL(); else this.startPoll(); } };
+      this.es.onerror = () => {
+        this.stopPyth();
+        if (this.feed === "hl") return;
+        this.startPoll();
+        // Try the stream again later; polling covers the gap.
+        if (PRIMARY === "pyth") setTimeout(() => { if (this.listeners.size && !this.es) { this.stopPoll(); this.setFeed("off"); this.startPyth(); } }, 15_000);
+      };
     } catch { this.startPoll(); }
   }
   private restartPyth() { this.stopPyth(); this.startPyth(); }
@@ -116,7 +124,7 @@ class LiveFeed {
   private startPoll() {
     if (this.poll || this.feed === "hl") return;
     this.setFeed("poll");
-    const run = () => fetchMids().then((m) => { if (this.feed === "poll") this.tick(m); }).catch(() => {});
+    const run = () => fetchMids([...this.wanted]).then((m) => { if (this.feed === "poll") this.tick(m); }).catch(() => {});
     run();
     this.poll = setInterval(run, 3000);
   }
@@ -172,4 +180,4 @@ export function useTween(target: number | null, ms = 320): number | null {
   return shown;
 }
 
-export const feedLabel = (f: Feed) => ({ hl: "Hyperliquid live", pyth: "Pyth live", poll: "3s feed", off: "connecting" }[f]);
+export const feedLabel = (f: Feed) => ({ hl: "Hyperliquid live", pyth: "Pyth live", poll: "Pyth, 3s", off: "connecting" }[f]);

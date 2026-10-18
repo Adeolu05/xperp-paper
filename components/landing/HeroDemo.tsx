@@ -33,7 +33,7 @@ export default function HeroDemo() {
   const reduced = useMemo(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   const { prices } = useLivePrices(COINS);
   const [seed, setSeed] = useState<Record<string, number>>({});
-  useEffect(() => { fetchMids().then(setSeed).catch(() => {}); }, []);
+  useEffect(() => { fetchMids(COINS).then(setSeed).catch(() => {}); }, []);
   const mid = (c: string) => prices[c] ?? seed[c] ?? null;
 
   const [idx, setIdx] = useState(0);

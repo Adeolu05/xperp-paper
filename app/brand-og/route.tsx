@@ -38,7 +38,7 @@ export async function GET() {
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
             <span style={{ fontSize: 76, fontWeight: 900, letterSpacing: -3.5, lineHeight: 0.98 }}>Call it in a tweet. Let the chart grade you.</span>
-            <span style={{ fontSize: 26, color: MUTED, lineHeight: 1.35 }}>Paper perps at live Hyperliquid prices, with a card that stays live inside X.</span>
+            <span style={{ fontSize: 26, color: MUTED, lineHeight: 1.35 }}>Paper perps at live Pyth prices, with a card that stays live inside X.</span>
           </div>
           <div style={{ display: "flex", alignSelf: "flex-start", padding: "14px 20px", borderRadius: 14, background: SURF, border: `1px solid ${LINE}`, fontSize: 26, fontWeight: 600 }}>
             {`@${BOT} long BTC 20x tp 90k sl 75k`}

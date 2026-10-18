@@ -4,7 +4,7 @@
 import { NextResponse } from "next/server";
 import { resolveRef } from "@/lib/resolve";
 import { computeOutcome } from "@/lib/outcome";
-import { getMids } from "@/lib/hl";
+import { getMids } from "@/lib/prices";
 import { pnlPct } from "@/lib/position";
 import { updatePosition } from "@/lib/store";
 
@@ -27,7 +27,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ ref: st
   if (outcome.status !== "open") {
     r.stored.closed = { status: outcome.status, exitPrice: outcome.exitPrice as number, exitTime: outcome.exitTime as number, pnlPct: pnlPct(r.position, outcome.exitPrice as number) };
   } else {
-    const mark = price ?? (await getMids())[r.position.c];
+    const mark = price ?? (await getMids([r.position.c]))[r.position.c];
     if (!mark) return NextResponse.json({ error: "No price right now. Try again in a moment." }, { status: 503 });
     r.stored.closed = { status: "closed", exitPrice: mark, exitTime: Date.now(), pnlPct: pnlPct(r.position, mark), by: isBot ? "bot" : "caller" };
   }
