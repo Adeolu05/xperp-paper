@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Nav from "@/components/Nav";
+import TailReal from "@/components/real/TailReal";
 import { notFound } from "next/navigation";
 import PositionCard from "@/components/PositionCard";
 import { fmtAgo, fmtPct, fmtPrice, sideName, STATUS_LABEL } from "@/lib/position";
@@ -84,6 +85,7 @@ export default async function PositionPage({ params }: Props) {
         <div className="callmain">
           <PositionCard position={r.position} shareRef={token} tails={tails} settled={settled} />
           <ShareBox url={url} tweet={tweet} storeId={r.stored?.id ?? null} settled={!!settled} />
+          {r.stored && <TailReal callId={r.stored.id} coin={p.c} side={p.s} leverage={p.l} settled={!!settled} />}
         </div>
         <CallRail p={p} tails={tails} data={rail} />
       </div>

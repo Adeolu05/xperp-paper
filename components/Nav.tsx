@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLivePrices } from "@/lib/live";
 import { fmtPrice } from "@/lib/position";
+import WalletChip from "./real/WalletChip";
 
 const LINKS: [string, string][] = [["/trade", "Trade"], ["/leaders", "Leaders"]];
 
@@ -21,6 +22,7 @@ export default function Nav({ right }: { right?: React.ReactNode }) {
       </div>
       <div className="navr">
         {right}
+        <WalletChip />
         <Link href="/trade" className="live" title="Live price. Click to open a call"><span className="dot" />BTC {btc ? <b>{fmtPrice(btc)}</b> : <span className="muted">…</span>}</Link>
       </div>
     </nav>
