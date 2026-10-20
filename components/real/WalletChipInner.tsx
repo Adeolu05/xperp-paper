@@ -1,19 +1,17 @@
 "use client";
 import { usePrivy } from "@privy-io/react-auth";
-import { useWallets } from "@privy-io/react-auth/solana";
-
-const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
+import { shortAddr, useLinkedWallets } from "./wallets";
 
 export default function WalletChipInner() {
   const { ready, authenticated, login, logout, user } = usePrivy();
-  const { wallets } = useWallets();
+  const { usable } = useLinkedWallets();
   if (!ready) return null;
-  if (!authenticated) return <button type="button" className="btn ghost sm" onClick={() => login()}>Sign in with X</button>;
+  if (!authenticated) return <button type="button" className="btn ghost sm" onClick={() => login()}>Sign in</button>;
   const handle = user?.twitter?.username;
-  const addr = wallets[0]?.address;
+  const addr = usable[0]?.wallet.address;
   return (
     <button type="button" className="live" title={addr ? `${addr}. Click to sign out.` : "Sign out"} onClick={() => logout()}>
-      <span className="dot" />{handle ? `@${handle}` : "signed in"}{addr ? <b>{short(addr)}</b> : null}
+      <span className="dot" />{handle ? `@${handle}` : "signed in"}{addr ? <b>{shortAddr(addr)}</b> : null}
     </button>
   );
 }

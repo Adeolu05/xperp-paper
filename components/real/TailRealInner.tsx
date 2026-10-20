@@ -1,30 +1,37 @@
 "use client";
-// "Tail for real": open a Jupiter Perps position that mirrors (or fades) this paper call,
-// signed by the user's own wallet. Alpha: no xPerp fee instruction yet. Every number is shown
-// before signing, and the real fill is reported back to the ledger afterwards.
+// "Tail for real": open a Jupiter Perps or Jupiter YOLO position that mirrors (or fades) this paper call,
+// signed by the user's own wallet: the Privy wallet made at X sign-in, or a linked extension (Phantom, Solflare,
+// Backpack). Alpha: no xPerp fee instruction yet. Every number is shown before signing, and the real fill is
+// reported back to the ledger afterwards. YOLO lives in YoloTail.tsx.
 import { useEffect, useMemo, useState } from "react";
 import { usePrivy } from "@privy-io/react-auth";
-import { useSignAndSendTransaction, useWallets } from "@privy-io/react-auth/solana";
+import { useSignAndSendTransaction } from "@privy-io/react-auth/solana";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { encode as b58encode } from "@/lib/b58";
 import { buildOpenPosition, compile, jupMarketFor, STABLES } from "@/lib/jup/perps";
 import { SOLANA_RPC } from "@/lib/realflags";
 import { useLivePrices } from "@/lib/live";
-import { fmtPrice, liqPrice } from "@/lib/position";
+import { fmtPrice, liqPrice, YOLO_MIN } from "@/lib/position";
+import { JUP_COINS } from "@/lib/jup/markets";
+import { useYolo, YoloOpen, YoloPositions } from "./YoloTail";
+import { shortAddr, useLinkedWallets } from "./wallets";
 
 interface Props { callId: string; coin: string; side: 1 | -1; leverage: number }
 type Pay = "SOL" | "USDC";
 type Stage = "idle" | "quote" | "sign" | "record" | "done" | "error";
+type Venue = "perps" | "yolo";
 
 export default function TailRealInner({ callId, coin, side: callSide, leverage: callLev }: Props) {
   const market = jupMarketFor(coin);
-  const { ready, authenticated, login, getAccessToken } = usePrivy();
-  const { wallets } = useWallets();
+  const { ready, authenticated, login, linkWallet, connectWallet, getAccessToken } = usePrivy();
+  const { usable, offline } = useLinkedWallets();
+  const [picked, setPicked] = useState<string | null>(null);
   const { signAndSendTransaction } = useSignAndSendTransaction();
-  const { prices } = useLivePrices([coin, "SOL"]);
+  const { prices } = useLivePrices([...JUP_COINS]);
   const price = prices[coin] ?? null;
   const solPrice = prices.SOL ?? null;
 
+  const [venue, setVenue] = useState<Venue>(callLev >= YOLO_MIN ? "yolo" : "perps");
   const [fade, setFade] = useState(false);
   const [marginUsd, setMarginUsd] = useState(20);
   const [lev, setLev] = useState(Math.min(callLev, market?.maxLeverage ?? 100));
@@ -43,8 +50,10 @@ export default function TailRealInner({ callId, coin, side: callSide, leverage: 
     return { liq: liqPrice({ s: side, e: price, l: lev }), entry: price };
   }, [price, side, lev]);
 
+  const wallet = (usable.find((u) => u.wallet.address === picked) ?? usable[0])?.wallet;
+  const hasExtension = usable.some((u) => !u.embedded) || offline.length > 0;
+  const yolo = useYolo(authenticated ? wallet?.address : undefined, getAccessToken);
   if (!market) return null;
-  const wallet = wallets[0];
 
   async function go() {
     if (!wallet || !price || !preview || !market) return;
@@ -91,53 +100,88 @@ export default function TailRealInner({ callId, coin, side: callSide, leverage: 
   }
 
   const busy = stage === "quote" || stage === "sign" || stage === "record";
+  const sideControl = (
+    <label>Side
+      <div className="seg">
+        <button type="button" className={!fade ? `on ${callSide === 1 ? "long" : "short"}` : ""} onClick={() => setFade(false)}>Tail {callSide === 1 ? "long" : "short"}</button>
+        <button type="button" className={fade ? `on ${callSide === 1 ? "short" : "long"}` : ""} onClick={() => setFade(true)}>Fade {callSide === 1 ? "short" : "long"}</button>
+      </div>
+    </label>
+  );
   return (
     <section className="panel realtail" aria-labelledby="realtail">
       <div className="rt-head">
         <h2 id="realtail" className="tabh">Tail for real <span className="src web">alpha</span></h2>
-        <span className="muted">Jupiter Perps, your wallet, you sign. No xPerp fee during the alpha.</span>
+        <span className="muted">Jupiter, your wallet, you sign. No xPerp fee during the alpha.</span>
       </div>
 
       {!ready ? null : !authenticated ? (
-        <div className="rt-row"><button type="button" className="btn" onClick={() => login()}>Sign in with X to tail</button><span className="muted">A Solana wallet is created for you. Fund it with SOL or USDC.</span></div>
+        <div className="rt-row">
+          <button type="button" className="btn" onClick={() => login({ loginMethods: ["twitter"] })}>Sign in with X</button>
+          <button type="button" className="btn ghost" onClick={() => login({ loginMethods: ["wallet"], walletChainType: "solana-only" })}>Connect wallet</button>
+          <span className="muted">X sign-in makes you a new Solana wallet to fund. Connect wallet trades from your Phantom, Solflare or Backpack.</span>
+        </div>
       ) : !wallet ? (
-        <p className="muted">Setting up your wallet…</p>
+        offline.length ? (
+          <div className="rt-row">
+            <button type="button" className="btn" onClick={() => connectWallet({ walletChainType: "solana-only" })}>Connect {shortAddr(offline[0])}</button>
+            <span className="muted">Your wallet isn&apos;t connected in this browser. Unlock it and connect.</span>
+          </div>
+        ) : <p className="muted">Setting up your wallet…</p>
       ) : (
         <>
-          <div className="rt-grid">
-            <label>Side
-              <div className="seg">
-                <button type="button" className={!fade ? `on ${callSide === 1 ? "long" : "short"}` : ""} onClick={() => setFade(false)}>Tail {callSide === 1 ? "long" : "short"}</button>
-                <button type="button" className={fade ? `on ${callSide === 1 ? "short" : "long"}` : ""} onClick={() => setFade(true)}>Fade {callSide === 1 ? "short" : "long"}</button>
-              </div>
-            </label>
-            <label>Margin, USD
-              <input type="number" min={5} step={5} value={marginUsd} onChange={(e) => setMarginUsd(Math.max(1, Number(e.target.value) || 0))} />
-            </label>
-            <label>Leverage
-              <input type="number" min={1} max={market.maxLeverage} step={1} value={lev} onChange={(e) => setLev(Math.min(market.maxLeverage, Math.max(1, Number(e.target.value) || 1)))} />
-            </label>
-            <label>Pay with
-              <div className="seg">
-                {(side === 1 && coin === "SOL") && <button type="button" className={pay === "SOL" ? "on" : ""} onClick={() => setPay("SOL")}>SOL</button>}
-                <button type="button" className={pay === "USDC" ? "on" : ""} onClick={() => setPay("USDC")}>USDC</button>
-              </div>
-            </label>
-          </div>
-          <dl className="summary">
-            <div><dt>Size</dt><dd className="num">${sizeUsd.toLocaleString()}</dd></div>
-            <div><dt>Entry (approx.)</dt><dd className="num">{preview ? fmtPrice(preview.entry) : "…"}</dd></div>
-            <div><dt>Liquidation (approx.)</dt><dd className="num down">{preview ? fmtPrice(preview.liq) : "…"}</dd></div>
-            <div><dt>Wallet</dt><dd className="num">{wallet.address.slice(0, 4)}…{wallet.address.slice(-4)}</dd></div>
-          </dl>
-          <p className="fine">Jupiter fills at its own oracle price, so the real entry will differ slightly from this card's. Jupiter's open fee and borrow rate apply. This is real money and leveraged; you can lose the whole margin.</p>
           <div className="rt-row">
-            <button type="button" className={`btn ${side === 1 ? "side-long" : "side-short"}`} disabled={busy || !price} onClick={go}>
-              {stage === "quote" ? "Getting quote…" : stage === "sign" ? "Sign in your wallet…" : stage === "record" ? "Recording…" : `Open ${side === 1 ? "long" : "short"} ${coin} ${lev}x for $${sizeUsd}`}
-            </button>
-            {sig && <a className="muted" href={`https://solscan.io/tx/${sig}`} target="_blank" rel="noreferrer">View transaction</a>}
+            {usable.length > 1 ? (
+              <div className="seg wallets" aria-label="Pay from">
+                {usable.map((u) => (
+                  <button key={u.wallet.address} type="button" className={u.wallet.address === wallet.address ? "on" : ""} onClick={() => setPicked(u.wallet.address)}>
+                    {u.label}<span className="rt-addr">{shortAddr(u.wallet.address)}</span>
+                  </button>
+                ))}
+              </div>
+            ) : <span className="muted">Paying from {usable[0].label} {shortAddr(wallet.address)}</span>}
+            {!hasExtension && <button type="button" className="btn ghost sm" onClick={() => linkWallet({ walletChainType: "solana-only" })}>Link Phantom, Solflare or Backpack</button>}
           </div>
-          {msg && <div className={`note ${stage === "error" ? "warn" : ""}`}>{msg}</div>}
+          <div className="seg venue">
+            <button type="button" className={venue === "perps" ? "on" : ""} onClick={() => setVenue("perps")}>Perps, up to {market.maxLeverage}x</button>
+            <button type="button" className={venue === "yolo" ? "on" : ""} onClick={() => setVenue("yolo")}>YOLO, 500x to 1,000x</button>
+          </div>
+          {venue === "yolo" ? (
+            <YoloOpen callId={callId} coin={coin} side={side} callLev={callLev} sideControl={sideControl} wallet={wallet} auth={getAccessToken} yolo={yolo} price={price} solPrice={solPrice} />
+          ) : (
+            <>
+              <div className="rt-grid">
+                {sideControl}
+                <label>Margin, USD
+                  <input type="number" min={5} step={5} value={marginUsd} onChange={(e) => setMarginUsd(Math.max(1, Number(e.target.value) || 0))} />
+                </label>
+                <label>Leverage
+                  <input type="number" min={1} max={market.maxLeverage} step={1} value={lev} onChange={(e) => setLev(Math.min(market.maxLeverage, Math.max(1, Number(e.target.value) || 1)))} />
+                </label>
+                <label>Pay with
+                  <div className="seg">
+                    {(side === 1 && coin === "SOL") && <button type="button" className={pay === "SOL" ? "on" : ""} onClick={() => setPay("SOL")}>SOL</button>}
+                    <button type="button" className={pay === "USDC" ? "on" : ""} onClick={() => setPay("USDC")}>USDC</button>
+                  </div>
+                </label>
+              </div>
+              <dl className="summary">
+                <div><dt>Size</dt><dd className="num">${sizeUsd.toLocaleString()}</dd></div>
+                <div><dt>Entry (approx.)</dt><dd className="num">{preview ? fmtPrice(preview.entry) : "…"}</dd></div>
+                <div><dt>Liquidation (approx.)</dt><dd className="num down">{preview ? fmtPrice(preview.liq) : "…"}</dd></div>
+                <div><dt>Wallet</dt><dd className="num">{wallet.address.slice(0, 4)}…{wallet.address.slice(-4)}</dd></div>
+              </dl>
+              <p className="fine">Jupiter fills at its own oracle price, so the real entry will differ slightly from this card's. Jupiter's open fee and borrow rate apply. This is real money and leveraged; you can lose the whole margin.</p>
+              <div className="rt-row">
+                <button type="button" className={`btn ${side === 1 ? "side-long" : "side-short"}`} disabled={busy || !price} onClick={go}>
+                  {stage === "quote" ? "Getting quote…" : stage === "sign" ? "Sign in your wallet…" : stage === "record" ? "Recording…" : `Open ${side === 1 ? "long" : "short"} ${coin} ${lev}x for $${sizeUsd}`}
+                </button>
+                {sig && <a className="muted" href={`https://solscan.io/tx/${sig}`} target="_blank" rel="noreferrer">View transaction</a>}
+              </div>
+              {msg && <div className={`note ${stage === "error" ? "warn" : ""}`}>{msg}</div>}
+            </>
+          )}
+          <YoloPositions wallet={wallet} auth={getAccessToken} yolo={yolo} prices={prices} />
         </>
       )}
     </section>
