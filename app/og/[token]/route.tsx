@@ -22,7 +22,10 @@ function px(n: number): string {
   if (n >= 1) return n.toLocaleString("en-US", { maximumFractionDigits: 4 });
   return n.toLocaleString("en-US", { maximumSignificantDigits: 4 });
 }
-const pctTxt = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(2)}%`;
+// Decimals stop mattering past 1,000% (YOLO returns reach five digits) and cost width the card doesn't have.
+const pctTxt = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(Math.abs(n) >= 1000 ? 0 : 2)}%`;
+/** Rough width of a big number in ems-per-digit, for fitting it: the dot is under half a digit unless the font is monospace. */
+const textUnits = (t: string, mono = false) => [...t].reduce((w, ch) => w + (ch === "." && !mono ? 0.45 : 1), 0);
 const usdTxt = (n: number) => `${n >= 0 ? "+" : "−"}$${Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`;
 
 const Arrow = ({ up, color, size }: { up: boolean; color: string; size: number }) => (
@@ -117,7 +120,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
       {text}
     </div>
   );
-  const pnlSize = pctTxt(ret).length >= 8 ? 128 : 150;
+  // Fit the PnL and its arrow to the left column: at this tracking a digit, sign or % is ~0.67em wide and the dot under half that.
+  const pnlSize = Math.min(150, Math.floor(760 / textUnits(pctTxt(ret))));
 
   return new ImageResponse(
     (
@@ -144,7 +148,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
           <div style={{ display: "flex", flexDirection: "column" }}>
             <span style={{ fontSize: 22, color: D_MUTED }}>{closed ? result : "Live PnL"}</span>
             <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-              <span style={{ fontSize: pnlSize, fontWeight: 900, letterSpacing: -7, lineHeight: 1, color: t }}>{pctTxt(ret)}</span>
+              <span style={{ fontSize: pnlSize, fontWeight: 900, letterSpacing: -7, lineHeight: 1, color: t, paddingRight: 24 }}>{pctTxt(ret)}</span>
               {!flat ? <Arrow up={win} color={t} size={44} /> : null}
             </div>
             <span style={{ fontSize: 23, color: D_MUTED, marginTop: 6 }}>{closed ? `${usdTxt(ret$)} · closed at ${px(outcome.exitPrice as number)}` : `${usdTxt(ret$)} on $${p.m} paper${ref ? ` · mark ${px(ref)}` : ""}`}</span>
@@ -227,6 +231,7 @@ function paperCard(a: {
     if (data) mono.push({ name: "JetBrains Mono", data, weight: w, style: "normal" });
   }
   const sans = a.fonts.find((f) => f.weight === 800 || f.weight === 900);
+  const paperPct = `${ret > 0 ? "+" : ret < 0 ? "-" : ""}${Math.abs(ret).toFixed(Math.abs(ret) >= 1000 ? 0 : 2)}%`;
 
   const Bracket = ({ label, color, filled }: { label: string; color: string; filled?: boolean }) => (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 60, padding: "0 26px", border: `2px ${filled ? "solid" : "dashed"} ${color}`, background: filled ? color : "rgba(239,231,214,.85)", color: filled ? P_BG : color, fontFamily: "JetBrains Mono", fontSize: 22, fontWeight: 700, letterSpacing: 3 }}>
@@ -271,7 +276,7 @@ function paperCard(a: {
               </div>
             ))}
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginTop: 10, paddingTop: 12, borderTop: `2px dashed ${P_INK_2}` }}>
-              <span style={{ fontFamily: sans ? "Archivo" : "JetBrains Mono", fontSize: 84, fontWeight: 900, letterSpacing: -4, lineHeight: 1, color: tone }}>{`${ret > 0 ? "+" : ret < 0 ? "-" : ""}${Math.abs(ret).toFixed(2)}%`}</span>
+              <span style={{ fontFamily: sans ? "Archivo" : "JetBrains Mono", fontSize: Math.min(84, Math.floor(557 / textUnits(paperPct, !sans))), fontWeight: 900, letterSpacing: -4, lineHeight: 1, color: tone }}>{paperPct}</span>
               <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", fontSize: 19, color: P_INK_2, lineHeight: 1.4 }}>
                 <span>{closed ? result.toLowerCase() : "live pnl"}</span>
                 <span style={{ color: tone, fontWeight: 700 }}>{`${ret$ >= 0 ? "+" : "-"}$${Math.abs(ret$).toFixed(2)}`}</span>

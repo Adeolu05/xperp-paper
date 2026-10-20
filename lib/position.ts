@@ -29,22 +29,73 @@ export interface Position {
   n: string; // nonce, makes every link unique
 }
 
-// Maintenance margin rate used for the liquidation estimate.
-// Real venues vary per market; this is a paper estimate.
-export const MMR = 0.005;
+// Leverage limits follow Jupiter (docs.jup.ag, read 2026-10-20). SOL, ETH and BTC: Perps from 1x to 250x, and YOLO
+// from 500x to 1,000x in steps of 100x. Jupiter's Beta markets (HYPE, JUP, ZEC) stop at 20x. Markets Jupiter doesn't list keep 100x.
+export const PERPS_MAX = 250;
+export const YOLO_MIN = 500;
+export const YOLO_MAX = 1000;
+const YOLO_COINS = new Set(["SOL", "ETH", "BTC"]);
+const JUP_BETA: Record<string, number> = { HYPE: 20, JUP: 20, ZEC: 20 };
+const OTHER_MAX = 100;
+
+export const hasYolo = (coin: string) => YOLO_COINS.has(coin.toUpperCase());
+export const maxLeverage = (coin: string) => (hasYolo(coin) ? YOLO_MAX : JUP_BETA[coin.toUpperCase()] ?? OTHER_MAX);
+/** 500x and up trades under Jupiter's YOLO rules: bust at one leverage-th, and the YOLO payout curve. */
+export const isYolo = (p: Pick<Position, "l">) => p.l >= YOLO_MIN;
+
+/** Every leverage a market allows, for the slider: 1x up to the cap, then YOLO's 500x to 1,000x in steps of 100x. */
+export function leverageSteps(coin: string): number[] {
+  const top = hasYolo(coin) ? PERPS_MAX : maxLeverage(coin);
+  const steps = Array.from({ length: top }, (_, i) => i + 1);
+  if (hasYolo(coin)) for (let l = YOLO_MIN; l <= YOLO_MAX; l += 100) steps.push(l);
+  return steps;
+}
+
+function leverageError(coin: string, l: number): string | null {
+  if (!(l >= 1)) return "Leverage must be at least 1x.";
+  if (hasYolo(coin)) {
+    if (l <= PERPS_MAX || (l >= YOLO_MIN && l <= YOLO_MAX && l % 100 === 0)) return null;
+    return `${coin} allows 1x to 250x, or 500x to 1,000x in steps of 100x (Jupiter YOLO).`;
+  }
+  const max = maxLeverage(coin);
+  return l <= max ? null : `${coin} allows 1x to ${max}x.`;
+}
+
+// Maintenance margin for the liquidation estimate: Jupiter Perps keeps size/500 plus its 0.06% close fee.
+// Positions opened before the switch to Jupiter's rules keep the old 0.5%, so their liquidation price doesn't move.
+export const MMR = 1 / 500 + 0.0006;
+const MMR_BEFORE_JUP = 0.005;
+const JUP_RULES_TS = Date.UTC(2026, 9, 20, 21, 30);
+const beforeJup = (p: { ts?: number }) => p.ts != null && p.ts < JUP_RULES_TS;
 
 export const sideName = (s: Side) => (s === 1 ? "long" : "short");
 
-export function liqPrice(p: Pick<Position, "s" | "e" | "l">): number {
-  return p.s === 1 ? p.e * (1 - 1 / p.l + MMR) : p.e * (1 + 1 / p.l - MMR);
+export function liqPrice(p: Pick<Position, "s" | "e" | "l"> & { ts?: number }): number {
+  // YOLO keeps no margin: the bust price sits exactly one leverage-th from entry.
+  const mmr = isYolo(p) ? 0 : beforeJup(p) ? MMR_BEFORE_JUP : MMR;
+  return p.s === 1 ? p.e * (1 - 1 / p.l + mmr) : p.e * (1 + 1 / p.l - mmr);
 }
+
+// Jupiter YOLO payout (docs.jup.ag/user-docs/labs/yolo/profit-and-fees): a move of 0.2 bp or less pays nothing, past that
+// the profit is 0.9 × size × d² / (d + c) less a 2% win fee, and every close pays a fee on size. Losses stay linear.
+// The fees are the live ones from yolo-api.jup.ag/markets (winFeePpm 20000, closeFeePpm 20, read 2026-10-21); the docs' 0.001% close fee is older.
+const YOLO_DEADBAND = 0.00002;
+const YOLO_C = 1_983_979 / 7_259_685_000;
+const YOLO_WIN_FEE = 0.02;
+const YOLO_CLOSE_FEE = 0.00002;
 
 /** Return on margin in %, floored at -100 (liquidated). */
-export function pnlPct(p: Pick<Position, "s" | "e" | "l">, price: number): number {
-  return Math.max(-100, ((p.s * (price - p.e)) / p.e) * p.l * 100);
+export function pnlPct(p: Pick<Position, "s" | "e" | "l"> & { ts?: number }, price: number): number {
+  // Jupiter keeps all the collateral on liquidation. Positions from before the switch keep their old reading.
+  if (!beforeJup(p) && p.s * (price - liqPrice(p)) <= 0) return -100;
+  const move = (p.s * (price - p.e)) / p.e;
+  if (!isYolo(p)) return Math.max(-100, move * p.l * 100);
+  const d = move - YOLO_DEADBAND;
+  const gain = d > 0 ? ((0.9 * d * d) / (d + YOLO_C)) * (1 - YOLO_WIN_FEE) : Math.min(move, 0);
+  return Math.max(-100, (gain - YOLO_CLOSE_FEE) * p.l * 100);
 }
 
-export function pnlUsd(p: Pick<Position, "s" | "e" | "l" | "m">, price: number): number {
+export function pnlUsd(p: Pick<Position, "s" | "e" | "l" | "m"> & { ts?: number }, price: number): number {
   return (p.m * pnlPct(p, price)) / 100;
 }
 
@@ -111,11 +162,20 @@ export interface Draft {
   sl: number | null;
 }
 
+/** A call with levels but no side ("btc will hit 80k"): a target above the price is a long, below is a short. The stop decides when there's no target. */
+export function sideFromLevels(tp: number | null, sl: number | null, price: number): Side | null {
+  if (!(price > 0)) return null;
+  if (tp != null && tp !== price) return tp > price ? 1 : -1;
+  if (sl != null && sl !== price) return sl < price ? 1 : -1;
+  return null;
+}
+
 /** Validate a draft against the current price. Returns hard errors and soft warnings. */
 export function checkDraft(d: Draft, price: number) {
   const errors: string[] = [];
   const warnings: string[] = [];
-  if (!(d.leverage >= 1 && d.leverage <= 100)) errors.push("Leverage must be between 1x and 100x.");
+  const levErr = leverageError(d.coin, d.leverage);
+  if (levErr) errors.push(levErr);
   if (!(d.margin > 0 && d.margin <= 1_000_000)) errors.push("Margin must be between $0 and $1,000,000.");
   if (!(price > 0)) errors.push(`No live price for ${d.coin}.`);
   if (errors.length) return { errors, warnings };
@@ -126,6 +186,8 @@ export function checkDraft(d: Draft, price: number) {
   if (d.sl != null && (long ? d.sl >= price : d.sl <= price))
     errors.push(`Stop loss must be ${long ? "below" : "above"} the entry (${fmtPrice(price)}).`);
 
+  // First, so the bot's reply (which shows one warning) carries it.
+  if (isYolo({ l: d.leverage })) warnings.push(`YOLO: a ${+(100 / d.leverage).toFixed(3)}% move against you liquidates, and wins pay less than the move.`);
   const liq = liqPrice({ s: d.side, e: price, l: d.leverage });
   if (d.sl != null && (long ? d.sl <= liq : d.sl >= liq))
     warnings.push(`Your stop (${fmtPrice(d.sl)}) is past the liquidation price (${fmtPrice(liq)}). You'd be liquidated first.`);

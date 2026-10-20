@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(here, ".env"));
+loadEnv(path.join(here, "..", ".env")); // keys kept in the repo root .env work too; bot/.env wins
 
 const appKey = process.env.X_API_KEY;
 const appSecret = process.env.X_API_SECRET;

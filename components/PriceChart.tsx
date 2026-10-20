@@ -4,7 +4,7 @@
 // Area between price and entry is green when in profit, red when not.
 import { useEffect, useRef } from "react";
 import type { Candle, Side } from "@/lib/position";
-import { fmtPrice } from "@/lib/position";
+import { fmtPrice, pnlPct } from "@/lib/position";
 
 export interface Levels { entry: number; tp: number | null; sl: number | null; liq: number }
 
@@ -87,7 +87,7 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
 
       const X = (t: number) => x0 + ((t - t0) / (t1 - t0)) * (x1 - x0);
       const Y = (p: number) => y1 - ((p - lo) / (hi - lo)) * (y1 - y0);
-      const pnl = (p: number) => ((side * (p - levels.entry)) / levels.entry) * leverage * 100;
+      const pnl = (p: number) => pnlPct({ s: side, e: levels.entry, l: leverage }, p);
 
       // Grid + left axis (price)
       g.font = mono; g.textBaseline = "middle";

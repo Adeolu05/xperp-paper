@@ -6,7 +6,7 @@
 //   { text: "Open 50x long on btc tp 90k sl 75k", by?: "coon", src?: "x", ref?: "<tweet url>" }
 import { NextResponse } from "next/server";
 import { getMids, SOURCE_NAME } from "@/lib/prices";
-import { parseCallSmart } from "@/lib/llmParse";
+import { parseCall } from "@/lib/parse";
 import { cached } from "@/lib/cache";
 import { getMarketStats } from "@/lib/hl";
 import { checkDraft, normalizeTheme, liqPrice, type Position, type Side } from "@/lib/position";
@@ -41,14 +41,14 @@ export async function POST(req: Request) {
   }
 
   let coin: string, side: Side, leverage: number, tp: number | null, sl: number | null;
-  let parsedBy: "rules" | "llm" | "form" = "form";
+  let parsedBy: "rules" | "form" = "form";
   if (typeof body.text === "string") {
     const markets = await cached("markets", 10_000, getMarketStats).then((m) => m.map((x) => x.coin)).catch(() => undefined);
-    // The LLM fallback is for tweets (the bot); the site has a form, and a public LLM path would just burn quota.
-    const parsed = await parseCallSmart(body.text.slice(0, 600), markets, { llm: isBot });
+    // Rules only. The AI reader runs in the bot, which holds its key, and sends what it read as a structured order.
+    const parsed = parseCall(body.text.slice(0, 600), { markets });
     if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 422 });
     ({ coin, side, leverage, tp, sl } = parsed);
-    parsedBy = parsed.via;
+    parsedBy = "rules";
   } else {
     coin = String(body.coin ?? "").toUpperCase();
     side = body.side === "short" || body.side === -1 ? -1 : 1;

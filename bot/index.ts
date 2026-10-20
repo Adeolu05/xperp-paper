@@ -1,7 +1,8 @@
 // @xPerpBot, mention bot.
 //
 //  1. Poll mentions of the bot account.
-//  2. For each new mention: POST the tweet text to /api/positions (src: "x").
+//  2. For each new mention: read it with the AI reader (lib/llmParse.ts) when a key is set, and POST
+//     what it read to /api/positions (src: "x"); otherwise POST the text and the web app's rules read it.
 //  3. Reply with the card link + what we understood (+ warnings), or the parse error.
 //     "tail" / "fade" (optionally "tail 5x") as a reply under a call copies it on the replier's handle.
 //     "close" settles the replier's latest open call at market.
@@ -18,6 +19,11 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(here, ".env"));
+loadEnv(path.join(here, "..", ".env")); // keys kept in the repo root .env work too; bot/.env wins
+
+// The AI reader lives in ../lib, so a bot-only image (Docker with bot/ as the build root) runs without it.
+const ai = await import("../lib/llmParse.ts").catch(() => null);
+const levels = await import("../lib/position.ts").catch(() => null);
 
 const BASE = (process.env.XPERP_BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const SECRET = must("BOT_SECRET");
@@ -46,7 +52,7 @@ async function main() {
   if (TRY !== null) {
     if (!TRY) { console.error('Usage: npm run try "long btc 50x tp 120k sl 100k"'); process.exit(1); }
     state.botHandle ??= "xPerpBot";
-    log(`TRY → ${BASE}`);
+    log(`TRY → ${BASE} · ${aiStatus()}`);
     await handleCall(null, "you", TRY);
     return;
   }
@@ -57,9 +63,11 @@ async function main() {
     save();
   }
   log(`running as @${state.botHandle} → ${BASE}${DRY ? " (DRY RUN)" : ""}`);
+  log(aiStatus());
   // Fresh state (first run, or the host wiped the disk): don't work through the backlog of old
-  // mentions, which could mean replying to things from days ago. Start from the newest one.
-  if (!state.sinceId && !DRY) {
+  // mentions, which could mean replying to things from days ago (or, in a dry run, opening positions
+  // for calls that already have one). Start from the newest one.
+  if (!state.sinceId) {
     const latest = await x.v2.userMentionTimeline(state.botId!, { max_results: 5 });
     const newest = (latest.data?.data ?? []).map((t) => t.id).sort((a, b) => (BigInt(a) < BigInt(b) ? 1 : -1))[0];
     if (newest) { state.sinceId = newest; save(); log(`no saved state: starting after mention ${newest}`); }
@@ -98,14 +106,53 @@ async function pollMentions() {
   }
 }
 
+const aiStatus = () => `AI reader ${!ai || !levels ? "off (lib/ is not next to the bot)" : ai.llmEnabled() ? `on (${ai.LLM_MODEL})` : "off (no OPENROUTER_API_KEY or LLM_PARSER_KEY)"}`;
+
+let marketList: { at: number; coins: string[] } | null = null;
+async function markets(): Promise<string[] | null> {
+  if (marketList && Date.now() - marketList.at < 600_000) return marketList.coins;
+  const r = await fetch(`${BASE}/api/markets`);
+  if (!r.ok) return marketList?.coins ?? null;
+  marketList = { at: Date.now(), coins: ((await r.json()) as { coin: string }[]).map((m) => m.coin) };
+  return marketList.coins;
+}
+
+type Order = { coin: string; side: "long" | "short"; leverage: number; tp: number | null; sl: number | null };
+/**
+ * What the AI read, as an order for the web app. "skip" when it says the post isn't a trade.
+ * null when the rules should read the text instead: no key, model down, or it read the same as the rules.
+ */
+async function readWithAi(text: string): Promise<{ order: Order; sideFrom: "said" | "levels" | "mood" } | "skip" | null> {
+  if (!ai?.llmEnabled() || !levels) return null;
+  const list = await markets();
+  if (!list) return null;
+  const r = await ai.parseCallSmart(text, list);
+  if ("error" in r) return r.notCall ? "skip" : null;
+  if (r.via === "rules") return null;
+  let side = r.side;
+  let sideFrom: "said" | "levels" | "mood" = "said";
+  if (side == null) {
+    // No long/short in the post ("btc will hit 80k"): the target against the live price says which way.
+    const mids = (await (await fetch(`${BASE}/api/mids?coins=${encodeURIComponent(r.coin)}`)).json()) as Record<string, number>;
+    side = levels.sideFromLevels(r.tp, r.sl, mids[r.coin]);
+    sideFrom = "levels";
+    if (side == null && r.lean != null) { side = r.lean; sideFrom = "mood"; }
+    if (side == null) return null;
+  }
+  return { order: { coin: r.coin, side: side === 1 ? "long" : "short", leverage: r.leverage, tp: r.tp, sl: r.sl }, sideFrom };
+}
+
 async function handleCall(tweetId: string | null, handle: string, text: string) {
   const tweetUrl = tweetId ? `https://x.com/${handle}/status/${tweetId}` : undefined;
+  const read = await readWithAi(text).catch((e) => (log("AI reader error", e?.message ?? e), null));
+  // Chatter or a question: no reply at all, each one costs money.
+  if (read === "skip") { log(`ignored (AI: not a call) from @${handle}: ${text.slice(0, 80)}`); return; }
   const r = await fetch(`${BASE}/api/positions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
-    body: JSON.stringify({ text, by: handle, src: "x", ref: tweetUrl, margin: 100 }),
+    body: JSON.stringify({ ...(read ? read.order : { text }), by: handle, src: "x", ref: tweetUrl, margin: 100 }),
   });
-  const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; parsedBy?: string; position?: { c: string; s: 1 | -1; l: number; e: number; t: number | null; x: number | null }; liquidation?: number };
+  const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; position?: { c: string; s: 1 | -1; l: number; e: number; t: number | null; x: number | null }; liquidation?: number };
 
   let reply: string;
   if (r.status === 403) { log("BOT_SECRET rejected by the web app: it must match Vercel's BOT_SECRET exactly."); }
@@ -119,14 +166,16 @@ async function handleCall(tweetId: string | null, handle: string, text: string) 
   } else {
     const p = j.position;
     const side = p.s === 1 ? "LONG" : "SHORT";
-    const lines = [
+    const head = [
       `@${handle} paper ${side} ${p.c} ${p.l}x · entry ${fmt(p.e)}`,
       `TP ${p.t ? fmt(p.t) : "none"} · SL ${p.x ? fmt(p.x) : "none"} · liq ${fmt(j.liquidation ?? 0)}`,
     ];
-    if (j.warnings?.length) lines.push(`⚠ ${j.warnings[0]}`);
-    if (j.parsedBy === "llm") lines.push("Read with AI, check the numbers. Reply \"close\" if wrong.");
-    lines.push(j.url!);
-    reply = lines.join("\n");
+    // Optional lines, most important first; the last ones go if the reply would be over X's limit.
+    const extra: string[] = [];
+    if (read) extra.push("Read with AI, check the numbers. Reply \"close\" if wrong.");
+    if (read?.sideFrom === "levels") extra.push(p.t ? `${side === "LONG" ? "Long" : "Short"}: your target is ${p.s === 1 ? "above" : "below"} the price.` : `${side === "LONG" ? "Long" : "Short"}: your stop is ${p.s === 1 ? "below" : "above"} the price.`);
+    if (j.warnings?.length) extra.push(`⚠ ${j.warnings[0]}`);
+    reply = fit(head, extra, j.url!);
   }
 
   const replyId = tweetId ? await post(reply, tweetId) : (log("WOULD POST →", reply.replace(/\n/g, " | ")), null);
@@ -210,6 +259,14 @@ async function post(text: string, inReplyTo: string): Promise<string | null> {
   return res.data.id;
 }
 
+// X counts 280 "weighted" characters: a link is 23, most emoji and symbols above U+10FF count 2.
+const xLen = (s: string) => [...s.replace(/https?:\/\/\S+/g, "x".repeat(23))].reduce((a, ch) => a + ((ch.codePointAt(0) ?? 0) <= 0x10ff ? 1 : 2), 0);
+function fit(head: string[], extra: string[], url: string): string {
+  const keep = [...extra];
+  const text = () => [...head, ...keep, url].join("\n");
+  while (keep.length && xLen(text()) > 280) keep.pop();
+  return text();
+}
 function fmt(n: number) { return n >= 100 ? n.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : n.toLocaleString("en-US", { maximumSignificantDigits: 5 }); }
 function log(...a: unknown[]) { console.log(new Date().toISOString().slice(11, 19), ...a); }
 function must(k: string): string { const v = process.env[k]; if (!v) { console.error(`Missing env ${k} (see bot/.env.example)`); process.exit(1); } return v; }

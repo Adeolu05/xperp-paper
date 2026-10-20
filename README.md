@@ -93,6 +93,8 @@ The bot replies to the tweet with `url` (X renders the card) and echoes what it 
 
 The parser understands: `long|short|buy|sell`, `50x` / `x50`, `tp|target|take profit`, `sl|stop|stop loss`, amounts like `90k`, `$1.2m`, `0.15`, coins as `btc`, `$ETH`, `on sol`, `bitcoin`.
 
+With `OPENROUTER_API_KEY` (or `LLM_PARSER_KEY`) in the bot's env, the bot has a model (DeepSeek V4.1 Flash on OpenRouter by default, about $0.00003 a tweet) read every mention first, so casual posts work too, and sends what it read as a structured order. "I bet btc will hit 80k" has no long or short, so the side comes from the target against the live price: BTC above 80k makes it a short. Numbers the model returns must appear in the tweet. Mentions it reads as chatter or questions get no reply. If it is down or slow, the bot sends the text and the rules parser reads it. The web app never calls the model, so no AI key goes in Vercel. The reader is in `lib/llmParse.ts`, so the bot needs `lib/` next to it: `bot/Dockerfile` is built from the repo root and copies it in.
+
 ## Price feeds
 
 Live prices come from one shared feed in the browser (`lib/live.ts`), in this order:

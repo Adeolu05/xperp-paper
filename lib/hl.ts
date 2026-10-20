@@ -1,5 +1,5 @@
 // Hyperliquid public market data (no key needed). Works from server and browser.
-import type { Candle } from "./position";
+import { maxLeverage, type Candle } from "./position";
 
 // Hyperliquid's public API is free and needs no key. To use your own node or
 // a dedicated RPC provider later, set HL_API_URL / NEXT_PUBLIC_HL_WS_URL.
@@ -79,21 +79,21 @@ export interface MarketStat {
   volume24h: number; // USD notional
   openInterest: number; // USD
   funding: number; // hourly rate, fraction
-  maxLeverage: number;
+  maxLeverage: number; // Jupiter's limit for the market (see lib/position.ts), not Hyperliquid's
 }
 
 /** 24h stats for every perp market, from metaAndAssetCtxs. */
 export async function getMarketStats(): Promise<MarketStat[]> {
   if (MOCK) {
-    return Object.entries(MOCK_MIDS).map(([coin, px]) => ({ coin, mark: Number(px), prevDay: Number(px) * 0.985, change24h: 0.0152, volume24h: 1.2e9, openInterest: 8.4e8, funding: 0.0000125, maxLeverage: coin === "BTC" ? 40 : 20 }));
+    return Object.entries(MOCK_MIDS).map(([coin, px]) => ({ coin, mark: Number(px), prevDay: Number(px) * 0.985, change24h: 0.0152, volume24h: 1.2e9, openInterest: 8.4e8, funding: 0.0000125, maxLeverage: maxLeverage(coin) }));
   }
-  const [meta, ctxs] = await info<[{ universe: { name: string; maxLeverage: number; isDelisted?: boolean }[] }, { markPx: string; prevDayPx: string; dayNtlVlm: string; openInterest: string; funding: string }[]]>({ type: "metaAndAssetCtxs" });
+  const [meta, ctxs] = await info<[{ universe: { name: string; isDelisted?: boolean }[] }, { markPx: string; prevDayPx: string; dayNtlVlm: string; openInterest: string; funding: string }[]]>({ type: "metaAndAssetCtxs" });
   const out: MarketStat[] = [];
   meta.universe.forEach((u, i) => {
     const c = ctxs[i];
     if (!c || u.isDelisted) return;
     const mark = Number(c.markPx), prev = Number(c.prevDayPx);
-    out.push({ coin: u.name, mark, prevDay: prev, change24h: prev ? (mark - prev) / prev : 0, volume24h: Number(c.dayNtlVlm), openInterest: Number(c.openInterest) * mark, funding: Number(c.funding), maxLeverage: u.maxLeverage });
+    out.push({ coin: u.name, mark, prevDay: prev, change24h: prev ? (mark - prev) / prev : 0, volume24h: Number(c.dayNtlVlm), openInterest: Number(c.openInterest) * mark, funding: Number(c.funding), maxLeverage: maxLeverage(u.name) });
   });
   return out.sort((a, b) => b.volume24h - a.volume24h);
 }

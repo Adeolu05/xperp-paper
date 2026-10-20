@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkDraft, EXPIRY_MS, liqPrice, pnlPct, resolveOutcome, type Candle, type Position } from "../lib/position.ts";
+import { checkDraft, EXPIRY_MS, leverageSteps, liqPrice, maxLeverage, pnlPct, pnlUsd, resolveOutcome, type Candle, type Position } from "../lib/position.ts";
 import { parseCall, parseAmount } from "../lib/parse.ts";
 
 const base: Position = { v: 1, c: "BTC", s: 1, l: 50, m: 100, e: 80000, t: 90000, x: 75000, ts: 1000, src: "web", n: "a" };
@@ -74,4 +74,52 @@ test("resolveOutcome: a call with no levels settles at the first candle past exp
   assert.equal(o.exitPrice, 101 + 7.5);
   assert.equal(o.exitTime, EXPIRY_MS);
   assert.equal(resolveOutcome(p, candles.slice(0, 4)).status, "open");
+});
+
+test("leverage caps follow Jupiter: Perps to 250x, YOLO 500x to 1,000x in 100x steps, Beta 20x", () => {
+  const lev = (coin: string, leverage: number) => checkDraft({ coin, side: 1, leverage, margin: 100, tp: null, sl: null }, 80000).errors;
+  for (const l of [1, 2.5, 250, 500, 700, 1000]) assert.deepEqual(lev("BTC", l), [], `BTC ${l}x`);
+  for (const l of [251, 300, 499, 550, 1100]) assert.ok(lev("BTC", l)[0]?.includes("500x to 1,000x"), `BTC ${l}x`);
+  assert.deepEqual(lev("HYPE", 20), []);
+  assert.ok(lev("HYPE", 21)[0]?.includes("1x to 20x"));
+  assert.deepEqual(lev("XRP", 100), []);
+  assert.ok(lev("XRP", 101).length);
+  assert.equal(maxLeverage("sol"), 1000);
+  assert.deepEqual(leverageSteps("ETH").slice(-7), [250, 500, 600, 700, 800, 900, 1000]);
+});
+
+test("high leverage no longer liquidates at entry: 250x keeps a gap, YOLO busts at one leverage-th", () => {
+  const p = { ...base, ts: Date.now(), x: null };
+  for (const l of [100, 200, 250]) assert.ok(liqPrice({ ...p, l }) < p.e, `${l}x long`);
+  assert.equal(liqPrice({ ...p, l: 1000 }), 80000 * 0.999);
+  assert.equal(liqPrice({ ...p, s: -1, l: 500 }), 80000 * 1.002);
+  // Positions opened under the old rules keep their 0.5% margin.
+  assert.equal(liqPrice({ ...p, l: 50, ts: 1000 }), 80000 * (1 - 1 / 50 + 0.005));
+});
+
+// Jupiter's docs work these with a $0.10 close fee; the live fee (20 ppm) is $0.20 on a $10,000 position, so each is $0.10 lower.
+test("YOLO payout matches Jupiter's worked examples (10 JupUSD at 1,000x) at the live close fee", () => {
+  const p = { s: 1 as const, e: 100, l: 1000, m: 10 };
+  const usd = (move: number) => Math.round(pnlUsd(p, 100 * (1 + move)) * 100) / 100;
+  assert.equal(usd(0.00002), -0.2); // inside the deadband: only the close fee
+  assert.equal(usd(0.0001), -0.04);
+  assert.equal(usd(0.0005), 2.5);
+  assert.equal(usd(0.001), 6.56);
+  assert.equal(usd(0.002), 15.15);
+  assert.equal(usd(0.01), 85.48);
+  assert.equal(pnlPct(p, 99.9), -100); // the bust price takes all the collateral
+  assert.equal(Math.round(pnlPct({ ...p, l: 250 }, 101) * 100) / 100, 250); // below YOLO, linear as before
+});
+
+test("parseCall reads 1,000x", () => {
+  const r = parseCall("long btc 1,000x tp 90k");
+  assert.ok(!("error" in r) && r.leverage === 1000);
+});
+
+test("liquidation takes all the collateral under Jupiter's rules; older positions keep their reading", () => {
+  const now = { ...base, l: 100, ts: Date.now() };
+  assert.equal(pnlPct(now, liqPrice(now)), -100);
+  assert.ok(pnlPct(now, liqPrice(now) * 1.0001) > -100);
+  const old = { ...base, l: 50, ts: 1000 };
+  assert.equal(Math.round(pnlPct(old, liqPrice(old))), -75);
 });

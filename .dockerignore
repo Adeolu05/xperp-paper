@@ -1,0 +1,8 @@
+node_modules
+.next
+.env
+.env*
+bot/.env
+bot/state.json
+bot/node_modules
+public/coins

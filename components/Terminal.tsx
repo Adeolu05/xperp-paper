@@ -5,14 +5,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { MarketStat } from "@/lib/hl";
 import { useLivePrices } from "@/lib/live";
 import { fetchCandles, fetchMarkets } from "@/lib/client";
-import { checkDraft, fmtPct, fmtPrice, liqPrice, pnlUsd, sideName, THEMES, normalizeTheme, type Candle, type CardTheme, type Position, type Side } from "@/lib/position";
+import { checkDraft, fmtPct, fmtPrice, isYolo, leverageSteps, liqPrice, maxLeverage, pnlUsd, sideName, THEMES, normalizeTheme, type Candle, type CardTheme, type Position, type Side } from "@/lib/position";
 import { parseCall } from "@/lib/parse";
 import PositionCard from "./PositionCard";
 import CoinIcon from "./CoinIcon";
 import CallsTable, { rememberCall } from "./CallsTable";
 
 const TIMEFRAMES: [string, number][] = [["1m", 60], ["5m", 300], ["15m", 900], ["1h", 3600], ["4h", 14400], ["1d", 86400]];
-const LEV_PRESETS = [2, 5, 10, 20, 50, 100];
+const LEV_PRESETS = [5, 10, 20, 50, 100, 250]; // plus the market's max; one row on a phone
 const MARGIN_PRESETS = [50, 100, 500, 1000];
 
 const fmtBig = (n: number) => n >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n).toLocaleString("en-US")}`;
@@ -97,8 +97,12 @@ export default function Terminal() {
 
   const stat = markets.find((m) => m.coin === coin);
   const price = mids[coin] ?? stat?.mark ?? 0;
-  const maxLev = stat?.maxLeverage ?? 50;
-  useEffect(() => { if (lev > maxLev) setLev(maxLev); }, [maxLev, lev]);
+  const steps = useMemo(() => leverageSteps(coin), [coin]);
+  const maxLev = steps[steps.length - 1];
+  // Snap a leverage the market doesn't allow (over the cap, or between Perps and YOLO) down to the nearest one it does.
+  useEffect(() => { if (lev > maxLev || (Number.isInteger(lev) && !steps.includes(lev))) setLev(steps.filter((s) => s <= lev).pop() ?? 1); }, [steps, maxLev, lev]);
+  const levIdx = Math.max(0, steps.findIndex((s) => s >= lev));
+  const levPresets = [...LEV_PRESETS.filter((p) => p < maxLev && steps.includes(p)), maxLev];
 
   const marginNum = Number(margin) || 0;
   const draft = { coin, side, leverage: lev, margin: marginNum, tp: tp ? Number(tp) : null, sl: sl ? Number(sl) : null };
@@ -124,7 +128,7 @@ export default function Terminal() {
     if (parsed.coin !== la.coin) setCoin(parsed.coin);
     if (parsed.side !== la.side) setSide(parsed.side);
     const hasLev = /\d\s*x\b|\bx\s*\d/i.test(quick);
-    const lv = hasLev ? Math.min(maxLev, Math.max(1, parsed.leverage)) : undefined;
+    const lv = hasLev ? Math.min(maxLeverage(parsed.coin), Math.max(1, parsed.leverage)) : undefined;
     if (lv != null && lv !== la.lev) setLev(lv);
     if (parsed.tp && parsed.tp !== la.tp) setTp(String(parsed.tp));
     if (parsed.sl && parsed.sl !== la.sl) setSl(String(parsed.sl));
@@ -226,9 +230,9 @@ export default function Terminal() {
           </div>
 
           <div className="field">
-            <div className="lblrow"><label htmlFor="lev">Leverage</label><span className="num">{lev}x</span></div>
-            <input id="lev" type="range" min={1} max={maxLev} step={1} value={lev} onChange={(e) => setLev(Number(e.target.value))} />
-            <div className="presets">{LEV_PRESETS.filter((p) => p <= maxLev).map((p) => <button key={p} type="button" aria-pressed={lev === p} onClick={() => setLev(p)}>{p}x</button>)}</div>
+            <div className="lblrow"><label htmlFor="lev">Leverage</label><span className="num">{isYolo({ l: lev }) ? "YOLO " : ""}{lev}x</span></div>
+            <input id="lev" type="range" min={0} max={steps.length - 1} step={1} value={levIdx} onChange={(e) => setLev(steps[Number(e.target.value)])} />
+            <div className="presets">{levPresets.map((p) => <button key={p} type="button" aria-pressed={lev === p} onClick={() => setLev(p)}>{p}x</button>)}</div>
           </div>
 
           <div className="row2">

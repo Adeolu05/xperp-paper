@@ -66,10 +66,11 @@ export function parseCall(input: string, opts: ParseOptions = {}): ParsedCall | 
   if (!sideM) return { error: "Say long or short." };
   const side: 1 | -1 = /^(long|buy)/i.test(sideM[1]) ? 1 : -1;
 
-  const levM = text.match(/\b(\d+(?:\.\d+)?)\s*x\b/i)
-    ?? text.match(/\bx\s*(\d+(?:\.\d+)?)\b/i)
-    ?? text.match(/\b(?:lev|leverage)\s*[:=]?\s*(\d+(?:\.\d+)?)\b/i);
-  const leverage = levM ? parseFloat(levM[1]) : 1;
+  // "1,000x" is a real leverage now (Jupiter YOLO), so thousands separators count.
+  const levM = text.match(/\b(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*x\b/i)
+    ?? text.match(/\bx\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\b/i)
+    ?? text.match(/\b(?:lev|leverage)\s*[:=]?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\b/i);
+  const leverage = levM ? parseFloat(levM[1].replace(/,/g, "")) : 1;
 
   // "tp1 90k tp2 95k": the first target is the one that settles the call.
   const tpM = text.match(new RegExp(String.raw`\b(?:tp\s?[1-3]?\b|take\s*profits?|targets?)` + LEAD + NUM, "i"));
