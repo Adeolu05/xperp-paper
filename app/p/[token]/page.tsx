@@ -31,14 +31,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     openGraph: { title, description, images: [`${base}/og/${token}`], url: `${base}/p/${token}` },
-    // X Player Card: the embed URL renders inside the post (desktop expands it in-feed).
-    twitter: {
-      card: "player",
-      title,
-      description,
-      images: [`${base}/og/${token}`],
-      players: [{ playerUrl: `${base}/embed/${token}`, streamUrl: `${base}/embed/${token}`, width: 480, height: 360 }],
-    },
+    // X Player Card: the embed URL renders inside the post. No twitter:player:stream on purpose:
+    // that tag is for a raw video file, and pointing it at a web page made the mobile apps open a
+    // browser instead of loading the iframe player inline.
+    twitter: { card: "player", title, description, images: [`${base}/og/${token}`] } as Metadata["twitter"],
+    other: { "twitter:player": `${base}/embed/${token}`, "twitter:player:width": "480", "twitter:player:height": "360" },
   };
 }
 
