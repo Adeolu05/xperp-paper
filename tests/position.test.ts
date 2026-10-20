@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkDraft, EXPIRY_MS, leverageSteps, liqPrice, maxLeverage, pnlPct, pnlUsd, resolveOutcome, type Candle, type Position } from "../lib/position.ts";
+import { checkDraft, EXPIRY_MS, leverageSteps, liqPrice, maxLeverage, pnlPct, pnlUsd, priceForReturn, resolveOutcome, type Candle, type Position } from "../lib/position.ts";
 import { parseCall, parseAmount } from "../lib/parse.ts";
 
 const base: Position = { v: 1, c: "BTC", s: 1, l: 50, m: 100, e: 80000, t: 90000, x: 75000, ts: 1000, src: "web", n: "a" };
@@ -55,13 +55,13 @@ test("parseAmount handles k/m and $", () => {
 
 test("parseCall: Cøøn's example", () => {
   const r = parseCall("@xPerpBot Open 50x long on btc tp 90k sl 75k");
-  assert.deepEqual(r, { coin: "BTC", side: 1, leverage: 50, tp: 90000, sl: 75000 });
+  assert.deepEqual(r, { coin: "BTC", side: 1, leverage: 50, tp: 90000, sl: 75000, tpPct: null, slPct: null });
 });
 
 test("parseCall: variations", () => {
-  assert.deepEqual(parseCall("short $ETH 20x stop 4100 target 3500"), { coin: "ETH", side: -1, leverage: 20, tp: 3500, sl: 4100 });
-  assert.deepEqual(parseCall("long sol x10 tp: 300"), { coin: "SOL", side: 1, leverage: 10, tp: 300, sl: null });
-  assert.deepEqual(parseCall("@xPerpBot bitcoin long"), { coin: "BTC", side: 1, leverage: 1, tp: null, sl: null });
+  assert.deepEqual(parseCall("short $ETH 20x stop 4100 target 3500"), { coin: "ETH", side: -1, leverage: 20, tp: 3500, sl: 4100, tpPct: null, slPct: null });
+  assert.deepEqual(parseCall("long sol x10 tp: 300"), { coin: "SOL", side: 1, leverage: 10, tp: 300, sl: null, tpPct: null, slPct: null });
+  assert.deepEqual(parseCall("@xPerpBot bitcoin long"), { coin: "BTC", side: 1, leverage: 1, tp: null, sl: null, tpPct: null, slPct: null });
   assert.ok("error" in parseCall("@xPerpBot gm"));
 });
 
@@ -122,4 +122,17 @@ test("liquidation takes all the collateral under Jupiter's rules; older position
   assert.ok(pnlPct(now, liqPrice(now) * 1.0001) > -100);
   const old = { ...base, l: 50, ts: 1000 };
   assert.equal(Math.round(pnlPct(old, liqPrice(old))), -75);
+});
+
+test("priceForReturn undoes pnlPct, YOLO curve and fees included", () => {
+  const cases: [1 | -1, number, number][] = [[1, 20, 150], [-1, 20, 50], [1, 20, -50], [-1, 100, -50], [1, 1000, 200], [-1, 500, 100], [1, 1000, -50], [-1, 1000, -30]];
+  for (const [s, l, pct] of cases) {
+    const p = { s, e: 100, l, ts: Date.now() };
+    const px = priceForReturn(p, pct);
+    assert.ok(px != null && Math.abs(pnlPct(p, px) - pct) < 1e-6, `${s === 1 ? "long" : "short"} ${l}x ${pct}%`);
+  }
+  // Tripling at 1,000x takes about a 0.256% move: YOLO pays less than the straight-line 0.2%.
+  assert.ok(Math.abs(priceForReturn({ s: 1, e: 100, l: 1000 }, 200)! - 100.2557) < 0.001);
+  // A 1x short makes at most +100%.
+  assert.equal(priceForReturn({ s: -1, e: 100, l: 1 }, 200), null);
 });

@@ -95,6 +95,22 @@ export function pnlPct(p: Pick<Position, "s" | "e" | "l"> & { ts?: number }, pri
   return Math.max(-100, (gain - YOLO_CLOSE_FEE) * p.l * 100);
 }
 
+/**
+ * The price at which the position returns `pct`% on margin, the inverse of pnlPct: "tp 3x" is +200, "sl 50%" is -50.
+ * Null when no price gets there (a short can't make more than its leverage times 100%).
+ */
+export function priceForReturn(p: Pick<Position, "s" | "e" | "l">, pct: number): number | null {
+  const r = pct / 100 / p.l;
+  let move = r;
+  if (isYolo(p)) {
+    // Add back the close fee, take off the win fee, then solve 0.9·d²/(d + c) = a for d.
+    const a = (r + YOLO_CLOSE_FEE) / (0.9 * (1 - YOLO_WIN_FEE));
+    move = r > 0 ? (a + Math.sqrt(a * a + 4 * a * YOLO_C)) / 2 + YOLO_DEADBAND : r + YOLO_CLOSE_FEE;
+  }
+  const price = p.e * (1 + p.s * move);
+  return Number.isFinite(price) && price > 0 ? price : null;
+}
+
 export function pnlUsd(p: Pick<Position, "s" | "e" | "l" | "m"> & { ts?: number }, price: number): number {
   return (p.m * pnlPct(p, price)) / 100;
 }

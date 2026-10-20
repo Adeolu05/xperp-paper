@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { baseSymbol, parseCall } from "../lib/parse.ts";
+import { baseSymbol, parseCall, type ParsedCall } from "../lib/parse.ts";
 
 // Messy real-world phrasings. Each row: text, coin, side, leverage, tp, sl. coin null = must fail to parse.
 const CORPUS: [string, string | null, (1 | -1)?, number?, (number | null)?, (number | null)?][] = [
@@ -56,7 +56,7 @@ test("parseCall: corpus", () => {
   for (const [text, coin, side, lev, tp, sl] of CORPUS) {
     const r = parseCall(text);
     if (coin === null) { assert.ok("error" in r, `${text} should not parse: ${JSON.stringify(r)}`); continue; }
-    assert.deepEqual(r, { coin, side, leverage: lev, tp, sl }, text);
+    assert.deepEqual(r, { coin, side, leverage: lev, tp, sl, tpPct: null, slPct: null }, text);
   }
 });
 
@@ -68,6 +68,17 @@ test("parseCall: known markets win over guesses", () => {
   assert.equal((parseCall("@xPerpBot long eth and btc 5x", { markets }) as { coin: string }).coin, "ETH");
   // Unknown coin still comes through so the API can say "no price for X" instead of guessing wrong.
   assert.equal((parseCall("@xPerpBot long wif 5x", { markets }) as { coin: string }).coin, "WIF");
+});
+
+test("parseCall: a target or stop as a return on margin", () => {
+  assert.deepEqual(parseCall("@xPerpBot long SOL 1000x tp 3x"), { coin: "SOL", side: 1, leverage: 1000, tp: null, sl: null, tpPct: 200, slPct: null });
+  assert.deepEqual(parseCall("@xPerpBot short eth 20x tp 150% sl 50%"), { coin: "ETH", side: -1, leverage: 20, tp: null, sl: null, tpPct: 150, slPct: -50 });
+  assert.deepEqual(parseCall("@xPerpBot long btc 20x tp 2.5X sl 75k"), { coin: "BTC", side: 1, leverage: 20, tp: null, sl: 75000, tpPct: 150, slPct: null });
+  // "tp 3x" is never read as the leverage, wherever the leverage sits or when there is none.
+  assert.equal((parseCall("@xPerpBot long btc tp 3x") as ParsedCall).leverage, 1);
+  assert.equal((parseCall("@xPerpBot long btc tp 2x 50x") as ParsedCall).leverage, 50);
+  assert.match((parseCall("@xPerpBot long btc 20x tp 1x") as { error: string }).error, /more than 1x/);
+  assert.match((parseCall("@xPerpBot long btc 20x sl 100%") as { error: string }).error, /under 100%/);
 });
 
 test("baseSymbol strips quote suffixes", () => {

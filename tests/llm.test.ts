@@ -11,10 +11,10 @@ const model = (content: unknown) => (async () => new Response(JSON.stringify({ c
 const down = (async () => { throw new Error("timeout"); }) as unknown as typeof fetch;
 
 test("validateLlm accepts a clean answer and maps to a known market", () => {
-  assert.deepEqual(validateLlm({ coin: "btc", side: "long", leverage: 20, tp: 90000, sl: 75000 }, M), { coin: "BTC", side: 1, leverage: 20, tp: 90000, sl: 75000 });
-  assert.deepEqual(validateLlm({ coin: "PEPE", side: "short", leverage: null, tp: null, sl: null }, M), { coin: "kPEPE", side: -1, leverage: 1, tp: null, sl: null });
-  assert.deepEqual(validateLlm({ coin: "ETH/USDT", side: "buy", leverage: "10", tp: "3k", sl: null }, M), { coin: "ETH", side: 1, leverage: 10, tp: 3000, sl: null });
-  assert.deepEqual(validateLlm({ coin: "BTC", side: null, tp: 80000 }, M), { coin: "BTC", side: null, leverage: 1, tp: 80000, sl: null }); // no direction: decided later
+  assert.deepEqual(validateLlm({ coin: "btc", side: "long", leverage: 20, tp: 90000, sl: 75000 }, M), { coin: "BTC", side: 1, leverage: 20, tp: 90000, sl: 75000, tpPct: null, slPct: null });
+  assert.deepEqual(validateLlm({ coin: "PEPE", side: "short", leverage: null, tp: null, sl: null }, M), { coin: "kPEPE", side: -1, leverage: 1, tp: null, sl: null, tpPct: null, slPct: null });
+  assert.deepEqual(validateLlm({ coin: "ETH/USDT", side: "buy", leverage: "10", tp: "3k", sl: null }, M), { coin: "ETH", side: 1, leverage: 10, tp: 3000, sl: null, tpPct: null, slPct: null });
+  assert.deepEqual(validateLlm({ coin: "BTC", side: null, tp: 80000 }, M), { coin: "BTC", side: null, leverage: 1, tp: 80000, sl: null, tpPct: null, slPct: null }); // no direction: decided later
 });
 
 test("validateLlm rejects made-up or unusable answers", () => {
@@ -49,13 +49,13 @@ test("sideFromLevels: target above the price is a long, below is a short", () =>
 
 test("smart parse: the model agrees with the rules on a plain call", async () => {
   const r = await parseCallSmart("@xPerpBot long BTC 100x tp 90k sl 76000", M, model({ call: true, coin: "BTC", side: "long", leverage: 100, tp: 90000, sl: 76000 }));
-  assert.deepEqual(r, { coin: "BTC", side: 1, leverage: 100, tp: 90000, sl: 76000, lean: 1, via: "rules" });
+  assert.deepEqual(r, { coin: "BTC", side: 1, leverage: 100, tp: 90000, sl: 76000, tpPct: null, slPct: null, lean: 1, via: "rules" });
 });
 
 test("smart parse: a price call with no side leaves the side to the live price", async () => {
   // Models say "long" here even with BTC above 80k, so their side is only a lean.
   const r = await parseCallSmart("@xPerpBot I bet btc will hit 80k.. does a tp 80k btc", M, model({ call: true, coin: "BTC", side: "long", leverage: null, tp: 80000, sl: null }));
-  assert.deepEqual(r, { coin: "BTC", side: null, leverage: 1, tp: 80000, sl: null, lean: 1, via: "llm" });
+  assert.deepEqual(r, { coin: "BTC", side: null, leverage: 1, tp: 80000, sl: null, tpPct: null, slPct: null, lean: 1, via: "llm" });
 });
 
 test("smart parse: the model wins when the post names both sides", async () => {
@@ -70,5 +70,11 @@ test("smart parse: questions don't open positions", async () => {
 
 test("smart parse: the rules decide when the model is down", async () => {
   const r = await parseCallSmart("@xPerpBot long eth 5x", M, down);
-  assert.deepEqual(r, { coin: "ETH", side: 1, leverage: 5, tp: null, sl: null, lean: null, via: "rules" });
+  assert.deepEqual(r, { coin: "ETH", side: 1, leverage: 5, tp: null, sl: null, tpPct: null, slPct: null, lean: null, via: "rules" });
+});
+
+test("smart parse: \"tp 3x\" and \"sl 50%\" stay returns even when the model reads them as prices", async () => {
+  const r = await parseCallSmart("@xPerpBot long SOL 1000x tp 3x sl 50%", M, model({ call: true, coin: "SOL", side: "long", leverage: 1000, tp: 3, sl: 50 }));
+  assert.ok(!("error" in r));
+  assert.deepEqual([r.tp, r.tpPct, r.sl, r.slPct, r.leverage, r.via], [null, 200, null, -50, 1000, "rules"]);
 });

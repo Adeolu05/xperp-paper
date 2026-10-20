@@ -3,13 +3,14 @@
 //
 // Body (either a structured order or free text):
 //   { coin: "BTC", side: "long", leverage: 50, margin: 100, tp: 90000, sl: 75000, by?: "coon" }
+//   tpPct / slPct in place of tp / sl: a return on margin in % ("tp 3x" = 200, "sl 50%" = -50), priced at the entry.
 //   { text: "Open 50x long on btc tp 90k sl 75k", by?: "coon", src?: "x", ref?: "<tweet url>" }
 import { NextResponse } from "next/server";
 import { getMids, SOURCE_NAME } from "@/lib/prices";
 import { parseCall } from "@/lib/parse";
 import { cached } from "@/lib/cache";
 import { getMarketStats } from "@/lib/hl";
-import { checkDraft, normalizeTheme, liqPrice, type Position, type Side } from "@/lib/position";
+import { checkDraft, normalizeTheme, liqPrice, priceForReturn, fmtPct, sideName, type Position, type Side } from "@/lib/position";
 import { newNonce, signPosition } from "@/lib/token";
 import { baseUrl } from "@/lib/url";
 import { savePosition } from "@/lib/store";
@@ -40,14 +41,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Too many calls from this connection. Slow down a little." }, { status: 429 });
   }
 
-  let coin: string, side: Side, leverage: number, tp: number | null, sl: number | null;
+  let coin: string, side: Side, leverage: number, tp: number | null, sl: number | null, tpPct: number | null, slPct: number | null;
   let parsedBy: "rules" | "form" = "form";
   if (typeof body.text === "string") {
     const markets = await cached("markets", 10_000, getMarketStats).then((m) => m.map((x) => x.coin)).catch(() => undefined);
     // Rules only. The AI reader runs in the bot, which holds its key, and sends what it read as a structured order.
     const parsed = parseCall(body.text.slice(0, 600), { markets });
     if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 422 });
-    ({ coin, side, leverage, tp, sl } = parsed);
+    ({ coin, side, leverage, tp, sl, tpPct, slPct } = parsed);
     parsedBy = "rules";
   } else {
     coin = String(body.coin ?? "").toUpperCase();
@@ -55,7 +56,9 @@ export async function POST(req: Request) {
     leverage = Number(body.leverage ?? 1);
     tp = num(body.tp);
     sl = num(body.sl);
-    if (Number.isNaN(tp) || Number.isNaN(sl)) return NextResponse.json({ error: "TP and SL must be numbers." }, { status: 422 });
+    tpPct = num(body.tpPct);
+    slPct = num(body.slPct);
+    if ([tp, sl, tpPct, slPct].some(Number.isNaN)) return NextResponse.json({ error: "TP and SL must be numbers." }, { status: 422 });
   }
   const margin = Number(body.margin ?? 100);
 
@@ -67,6 +70,14 @@ export async function POST(req: Request) {
   }
   const price = mids[coin];
   if (!price) return NextResponse.json({ error: `No ${SOURCE_NAME} price for ${coin}, so it can't be traded here.` }, { status: 422 });
+
+  // "tp 3x", "sl 50%": priced from the entry this position gets, so the return is exact.
+  const at = { s: side, e: price, l: Math.round(leverage * 10) / 10 };
+  if (tpPct != null) {
+    tp = priceForReturn(at, tpPct);
+    if (tp == null) return NextResponse.json({ error: `A ${at.l}x ${sideName(side)} can't make ${fmtPct(tpPct)}.` }, { status: 422 });
+  }
+  if (slPct != null) sl = priceForReturn(at, slPct);
 
   const { errors, warnings } = checkDraft({ coin, side, leverage, margin, tp, sl }, price);
   if (errors.length) return NextResponse.json({ error: errors[0], errors }, { status: 422 });
@@ -107,5 +118,7 @@ export async function POST(req: Request) {
     liquidation: liqPrice(position),
     warnings,
     parsedBy,
+    tpPct,
+    slPct,
   });
 }

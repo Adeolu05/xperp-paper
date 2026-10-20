@@ -1,18 +1,28 @@
-// Optional persistence: Upstash Redis over REST (free tier is plenty).
-// Set UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN. Without them the app still
-// works fully stateless (long signed links only); with them you get short links,
-// a recent-calls feed and per-caller history.
+// Persistence: Redis. REDIS_URL (Railway's Redis plugin, any redis:// URL) or Upstash over REST
+// (UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN). Without either the app still works fully
+// stateless (long signed links only); with one you get short links, a recent-calls feed and
+// per-caller history.
 import "server-only";
 import crypto from "node:crypto";
+import Redis from "ioredis";
 import type { Position, Status } from "./position";
 
+const REDIS_URL = process.env.REDIS_URL;
 const URL = process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
 
-export const storeEnabled = () => Boolean(URL && TOKEN);
+export const storeEnabled = () => Boolean(REDIS_URL || (URL && TOKEN));
+
+// One connection per server process. family 0 lets it reach Railway's private network over IPv6.
+let client: Redis | null = null;
+const redis = () => (client ??= new Redis(REDIS_URL!, { family: 0, maxRetriesPerRequest: 3 }));
 
 /** Raw Redis command against the store. Other server modules (the fee ledger) build on this. */
 export async function cmd<T = unknown>(...args: (string | number)[]): Promise<T> {
+  if (REDIS_URL) {
+    const [name, ...rest] = args;
+    return (await redis().call(String(name), ...rest)) as T;
+  }
   const res = await fetch(`${URL}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },

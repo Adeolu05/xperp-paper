@@ -13,7 +13,7 @@ web app, and `state.json` only remembers the last mention it saw. Any small cont
 4. Optional but recommended: Volumes → add a volume mounted at `/data`, then add the variable
    `STATE_DIR=/data`. Without it a redeploy forgets the last-seen mention; the bot then skips the
    backlog and starts from the newest mention, so nothing old gets replied to twice.
-5. Deploy. Logs should show `running as @xPerpBot → https://xperp-paper.vercel.app (DRY RUN)` and
+5. Deploy. Logs should show `running as @xPerpBot → https://xperp.up.railway.app (DRY RUN)` and
    `AI reader on (...)`. From the CLI instead: `railway up --service bot` from the repo root.
 6. Tweet a test call at the bot, watch `WOULD POST` appear in the logs, then set `DRY_RUN=0`
    and redeploy. No public port is needed; ignore any "no domain" notice.

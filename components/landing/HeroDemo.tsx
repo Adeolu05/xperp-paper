@@ -10,7 +10,7 @@ import { fmtPrice, liqPrice, pnlPct, type Candle, type Position, type Side } fro
 import PositionCard from "../PositionCard";
 
 const BOT = process.env.NEXT_PUBLIC_BOT_HANDLE ?? "xPerpBot";
-const HOST = (process.env.NEXT_PUBLIC_BASE_URL ?? "https://xperp-paper.vercel.app").replace(/^https?:\/\//, "").replace(/\/$/, "");
+const HOST = (process.env.NEXT_PUBLIC_BASE_URL ?? "https://xperp.up.railway.app").replace(/^https?:\/\//, "").replace(/\/$/, "");
 const EXAMPLES: { coin: string; side: Side; lev: number; by: string }[] = [
   { coin: "BTC", side: 1, lev: 20, by: "you" },
   { coin: "ETH", side: -1, lev: 10, by: "you" },

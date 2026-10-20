@@ -32,8 +32,8 @@ export default function TryIt() {
               <span className={`tk ${r.side === 1 ? "long" : "short"}`}>{r.side === 1 ? "LONG" : "SHORT"}</span>
               <span className="tk">{r.coin}</span>
               <span className="tk">{r.leverage}x</span>
-              <span className={`tk ${r.tp ? "" : "dim"}`}>target {r.tp ? k(r.tp) : "none"}</span>
-              <span className={`tk ${r.sl ? "" : "dim"}`}>stop {r.sl ? k(r.sl) : "none"}</span>
+              <span className={`tk ${r.tp || r.tpPct ? "" : "dim"}`}>target {r.tpPct ? `+${+r.tpPct.toFixed(1)}%` : r.tp ? k(r.tp) : "none"}</span>
+              <span className={`tk ${r.sl || r.slPct ? "" : "dim"}`}>stop {r.slPct ? `${+r.slPct.toFixed(1)}%` : r.sl ? k(r.sl) : "none"}</span>
             </>}
       </div>
       <div className="tryit-ex">

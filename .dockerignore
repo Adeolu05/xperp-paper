@@ -6,3 +6,6 @@ bot/.env
 bot/state.json
 bot/node_modules
 public/coins
+.claude
+tests
+*.tsbuildinfo

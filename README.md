@@ -13,7 +13,7 @@ npm run dev                     # http://localhost:3000
 npm test                        # position math + tweet parser
 ```
 
-Deploy to Vercel as-is. Set `POSITION_SECRET` and `NEXT_PUBLIC_BASE_URL` (your public URL) in the project env.
+Runs on Railway: the `web` service builds from the root `Dockerfile`, the `bot` service from `bot/Dockerfile`, and a Redis service holds the data. On `web` set `POSITION_SECRET`, `NEXT_PUBLIC_BASE_URL` (its public URL), `PORT=8080`, `REDIS_URL=${{Redis.REDIS_URL}}` and `BOT_SECRET=${{bot.BOT_SECRET}}`. Deploy with `railway up --service web` from the repo root.
 
 `MOCK_PRICES=1` serves fixed prices for offline dev. Never set it in production.
 
@@ -24,7 +24,7 @@ Deploy to Vercel as-is. Set `POSITION_SECRET` and `NEXT_PUBLIC_BASE_URL` (your p
 - **Embed** (`/embed/:ref`): the same card sized for X's player frame (zoomed candles, far levels pinned to the edges).
 - **Tail**: `/?tail=<ref>` opens the terminal pre-filled with that call's market, side, leverage, TP and SL. The new position carries `tl` (tail of). Paper today; the same button becomes real-money copy via Hyperliquid Builder Codes later.
 - **Bot** (`bot/`): `@xPerpBot` worker, see below.
-- **Store** (optional): Upstash Redis for short links (`/p/aB3xZ9k`), the public feed and per-caller history. Without it everything still works with long signed links.
+- **Store** (optional): Redis (`REDIS_URL`, or Upstash over REST) for short links (`/p/aB3xZ9k`), the public feed and per-caller history. Without it everything still works with long signed links.
 
 ## Profiles and leaders
 
@@ -93,7 +93,7 @@ The bot replies to the tweet with `url` (X renders the card) and echoes what it 
 
 The parser understands: `long|short|buy|sell`, `50x` / `x50`, `tp|target|take profit`, `sl|stop|stop loss`, amounts like `90k`, `$1.2m`, `0.15`, coins as `btc`, `$ETH`, `on sol`, `bitcoin`.
 
-With `OPENROUTER_API_KEY` (or `LLM_PARSER_KEY`) in the bot's env, the bot has a model (DeepSeek V4.1 Flash on OpenRouter by default, about $0.00003 a tweet) read every mention first, so casual posts work too, and sends what it read as a structured order. "I bet btc will hit 80k" has no long or short, so the side comes from the target against the live price: BTC above 80k makes it a short. Numbers the model returns must appear in the tweet. Mentions it reads as chatter or questions get no reply. If it is down or slow, the bot sends the text and the rules parser reads it. The web app never calls the model, so no AI key goes in Vercel. The reader is in `lib/llmParse.ts`, so the bot needs `lib/` next to it: `bot/Dockerfile` is built from the repo root and copies it in.
+With `OPENROUTER_API_KEY` (or `LLM_PARSER_KEY`) in the bot's env, the bot has a model (DeepSeek V4.1 Flash on OpenRouter by default, about $0.00003 a tweet) read every mention first, so casual posts work too, and sends what it read as a structured order. "I bet btc will hit 80k" has no long or short, so the side comes from the target against the live price: BTC above 80k makes it a short. Numbers the model returns must appear in the tweet. Mentions it reads as chatter or questions get no reply. If it is down or slow, the bot sends the text and the rules parser reads it. The web app never calls the model, so no AI key goes on the web service. The reader is in `lib/llmParse.ts`, so the bot needs `lib/` next to it: `bot/Dockerfile` is built from the repo root and copies it in.
 
 ## Price feeds
 

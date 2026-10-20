@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { MarketStat } from "@/lib/hl";
 import { useLivePrices } from "@/lib/live";
 import { fetchCandles, fetchMarkets } from "@/lib/client";
-import { checkDraft, fmtPct, fmtPrice, isYolo, leverageSteps, liqPrice, maxLeverage, pnlUsd, sideName, THEMES, normalizeTheme, type Candle, type CardTheme, type Position, type Side } from "@/lib/position";
+import { checkDraft, fmtPct, fmtPrice, isYolo, leverageSteps, liqPrice, maxLeverage, pnlUsd, priceForReturn, sideName, THEMES, normalizeTheme, type Candle, type CardTheme, type Position, type Side } from "@/lib/position";
 import { parseCall } from "@/lib/parse";
 import PositionCard from "./PositionCard";
 import CoinIcon from "./CoinIcon";
@@ -113,15 +113,23 @@ export default function Terminal() {
   const slUsd = draft.sl && price ? pnlUsd(fake, draft.sl) : null;
   const rr = tpUsd != null && slUsd != null && slUsd < 0 ? tpUsd / -slUsd : null;
 
-  const setTpPct = (pct: number) => { if (!price) return; const move = pct / 100 / lev; setTp(String(+(price * (1 + side * move)).toFixed(price > 100 ? 2 : 5))); };
-  const setSlPct = (pct: number) => { if (!price) return; const move = pct / 100 / lev; setSl(String(+(price * (1 - side * move)).toFixed(price > 100 ? 2 : 5))); };
+  // A return on margin as a price at the current entry. YOLO pays on a curve, so it can't be a straight line,
+  // and at 1,000x a cent on SOL is several percent of return, so it keeps 8 digits.
+  const pxFor = (pct: number, s: Side = side, l: number = lev, e: number = price) => {
+    const px = e ? priceForReturn({ s, e, l }, pct) : null;
+    return px == null ? null : String(+px.toPrecision(8));
+  };
+  const setTpPct = (pct: number) => { const px = pxFor(pct); if (px) setTp(px); };
+  const setSlPct = (pct: number) => { const px = pxFor(-pct); if (px) setSl(px); };
 
   // The tweet-style line parses as you type. Valid parts flow into the fields at once;
   // leverage only when it's actually written (the parser defaults to 1x otherwise).
   const parsed = useMemo(() => (quick.trim() ? parseCall(quick, { markets: markets.map((m) => m.coin) }) : null), [quick, markets]);
   // Only fields whose parsed value actually changed are written, so editing the form by hand
   // isn't undone by the next keystroke in the text line.
-  const lastApplied = useRef<{ coin?: string; side?: Side; lev?: number; tp?: number | null; sl?: number | null }>({});
+  const lastApplied = useRef<{ coin?: string; side?: Side; lev?: number; tp?: string | null; sl?: string | null }>({});
+  // Runs again once the parsed market has a price, so "tp 3x" typed (or linked) before prices load still lands.
+  const parsedPx = parsed && !("error" in parsed) ? mids[parsed.coin] ?? 0 : 0;
   useEffect(() => {
     if (!parsed || "error" in parsed) return;
     const la = lastApplied.current;
@@ -130,10 +138,13 @@ export default function Terminal() {
     const hasLev = /\d\s*x\b|\bx\s*\d/i.test(quick);
     const lv = hasLev ? Math.min(maxLeverage(parsed.coin), Math.max(1, parsed.leverage)) : undefined;
     if (lv != null && lv !== la.lev) setLev(lv);
-    if (parsed.tp && parsed.tp !== la.tp) setTp(String(parsed.tp));
-    if (parsed.sl && parsed.sl !== la.sl) setSl(String(parsed.sl));
-    lastApplied.current = { coin: parsed.coin, side: parsed.side, lev: lv ?? la.lev, tp: parsed.tp, sl: parsed.sl };
-  }, [parsed]); // eslint-disable-line react-hooks/exhaustive-deps
+    // "tp 3x" / "sl 50%" become prices at the current entry.
+    const tpv = parsed.tpPct != null ? pxFor(parsed.tpPct, parsed.side, lv ?? lev, parsedPx) : parsed.tp ? String(parsed.tp) : null;
+    const slv = parsed.slPct != null ? pxFor(parsed.slPct, parsed.side, lv ?? lev, parsedPx) : parsed.sl ? String(parsed.sl) : null;
+    if (tpv && tpv !== la.tp) setTp(tpv);
+    if (slv && slv !== la.sl) setSl(slv);
+    lastApplied.current = { coin: parsed.coin, side: parsed.side, lev: lv ?? la.lev, tp: tpv, sl: slv };
+  }, [parsed, parsedPx > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Preview entry: frozen when the market changes, so the preview PnL moves like a real card.
   const [previewEntry, setPreviewEntry] = useState<{ coin: string; e: number; ts: number } | null>(null);

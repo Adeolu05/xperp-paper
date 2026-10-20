@@ -10,7 +10,7 @@
 //     and when one has closed (tp / sl / liq) reply once more in the thread.
 //
 // State (last seen mention id) lives in bot/state.json so restarts don't re-reply.
-// All position state lives in the web app's store (Upstash), so this process is disposable.
+// All position state lives in the web app's store (Redis), so this process is disposable.
 
 import { TwitterApi } from "twitter-api-v2";
 import fs from "node:fs";
@@ -117,7 +117,7 @@ async function markets(): Promise<string[] | null> {
   return marketList.coins;
 }
 
-type Order = { coin: string; side: "long" | "short"; leverage: number; tp: number | null; sl: number | null };
+type Order = { coin: string; side: "long" | "short"; leverage: number; tp: number | null; sl: number | null; tpPct: number | null; slPct: number | null };
 /**
  * What the AI read, as an order for the web app. "skip" when it says the post isn't a trade.
  * null when the rules should read the text instead: no key, model down, or it read the same as the rules.
@@ -139,7 +139,7 @@ async function readWithAi(text: string): Promise<{ order: Order; sideFrom: "said
     if (side == null && r.lean != null) { side = r.lean; sideFrom = "mood"; }
     if (side == null) return null;
   }
-  return { order: { coin: r.coin, side: side === 1 ? "long" : "short", leverage: r.leverage, tp: r.tp, sl: r.sl }, sideFrom };
+  return { order: { coin: r.coin, side: side === 1 ? "long" : "short", leverage: r.leverage, tp: r.tp, sl: r.sl, tpPct: r.tpPct, slPct: r.slPct }, sideFrom };
 }
 
 async function handleCall(tweetId: string | null, handle: string, text: string) {
@@ -152,10 +152,10 @@ async function handleCall(tweetId: string | null, handle: string, text: string) 
     headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
     body: JSON.stringify({ ...(read ? read.order : { text }), by: handle, src: "x", ref: tweetUrl, margin: 100 }),
   });
-  const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; position?: { c: string; s: 1 | -1; l: number; e: number; t: number | null; x: number | null }; liquidation?: number };
+  const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; position?: { c: string; s: 1 | -1; l: number; e: number; t: number | null; x: number | null }; liquidation?: number; tpPct?: number | null; slPct?: number | null };
 
   let reply: string;
-  if (r.status === 403) { log("BOT_SECRET rejected by the web app: it must match Vercel's BOT_SECRET exactly."); }
+  if (r.status === 403) { log("BOT_SECRET rejected by the web app: it must match the web service's BOT_SECRET exactly."); }
   // Only a 422 is the user's mistake. Anything else is ours (auth, prices down, bug): log it, say nothing in public.
   if (!r.ok && r.status !== 422) { log(`api ${r.status} on call from @${handle}: ${j.error ?? ""}`); return; }
   if (!r.ok || !j.position) {
@@ -168,7 +168,7 @@ async function handleCall(tweetId: string | null, handle: string, text: string) 
     const side = p.s === 1 ? "LONG" : "SHORT";
     const head = [
       `@${handle} paper ${side} ${p.c} ${p.l}x · entry ${fmt(p.e)}`,
-      `TP ${p.t ? fmt(p.t) : "none"} · SL ${p.x ? fmt(p.x) : "none"} · liq ${fmt(j.liquidation ?? 0)}`,
+      `TP ${p.t ? fmt(p.t) + pctNote(j.tpPct) : "none"} · SL ${p.x ? fmt(p.x) + pctNote(j.slPct) : "none"} · liq ${fmt(j.liquidation ?? 0)}`,
     ];
     // Optional lines, most important first; the last ones go if the reply would be over X's limit.
     const extra: string[] = [];
@@ -268,6 +268,8 @@ function fit(head: string[], extra: string[], url: string): string {
   return text();
 }
 function fmt(n: number) { return n >= 100 ? n.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : n.toLocaleString("en-US", { maximumSignificantDigits: 5 }); }
+/** " (+200%)" after a target or stop the tweet gave as a return ("tp 3x", "sl 50%"). */
+const pctNote = (pct: number | null | undefined) => (pct == null ? "" : ` (${pct > 0 ? "+" : ""}${+pct.toFixed(1)}%)`);
 function log(...a: unknown[]) { console.log(new Date().toISOString().slice(11, 19), ...a); }
 function must(k: string): string { const v = process.env[k]; if (!v) { console.error(`Missing env ${k} (see bot/.env.example)`); process.exit(1); } return v; }
 /** A mention that mentions a side, a leverage, a target/stop or a cashtag was probably a trade attempt. */

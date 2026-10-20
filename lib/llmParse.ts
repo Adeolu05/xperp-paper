@@ -10,7 +10,7 @@
 //                     Neither set = rules only.
 //   LLM_PARSER_MODEL  Model name. Default: deepseek/deepseek-v4.1-flash-1017 with thinking off
 //                     (median 0.6s and $0.00003 per tweet on OpenRouter, measured 2026-10-20).
-import { parseAmount, parseCall, baseSymbol, type ParsedCall } from "./parse.ts";
+import { parseAmount, parseCall, baseSymbol, readTargets, type ParsedCall } from "./parse.ts";
 
 type Side = 1 | -1;
 
@@ -28,6 +28,7 @@ coin: the base ticker in upper case (BTC, ETH, SOL), never a pair or a word like
 side: "long" or "short" only when the post says it (long, short, buy, sell) or the mood is unmistakable (bullish, moon, pump = long; bearish, dump, crash = short). A price on its own ("will hit 80k", "going to 3k") is not a side: return null and the bot works it out from the live price.
 leverage: 20 for "20x", "x20", "lev 20"; null if not stated.
 tp: the take-profit or target price; a predicted price ("will hit 80k") is the target. sl: the stop-loss price. Absolute prices: 90k = 90000, 1.2m = 1200000. If there are several targets use the first.
+A target or stop written as a multiple or a percent ("tp 3x", "tp 200%", "sl 50%") is not a price: return null for it.
 Never invent a number that is not in the post.`;
 
 interface Raw { call?: unknown; coin?: unknown; side?: unknown; leverage?: unknown; tp?: unknown; sl?: unknown }
@@ -66,7 +67,7 @@ export function validateLlm(raw: Raw, markets?: Iterable<string>, text?: string)
   };
   const leverage = num(raw.leverage) ?? 1;
   if (leverage > 1000) return null;
-  return { coin, side, leverage, tp: num(raw.tp), sl: num(raw.sl) };
+  return { coin, side, leverage, tp: num(raw.tp), sl: num(raw.sl), tpPct: null, slPct: null };
 }
 
 /** Ask the model. Returns null on any failure; callers fall back to the rules. */
@@ -126,6 +127,9 @@ export async function parseCallSmart(text: string, markets?: Iterable<string>, f
   const r = parseCall(text, { markets });
   const rules: SmartParse = "error" in r ? r : { ...r, lean: null, via: "rules" };
   if (!llmEnabled()) return rules;
+  // "tp 3x", "sl 50%" are read by the rules only: the model would take the 3 for a price.
+  const t = readTargets(text);
+  if ("error" in t) return t;
   const ai = await llmParse(text, markets, fetchFn);
   if (ai === null) return rules;
   if (ai === "none") return { error: "That doesn't read as a trade. Say the coin and long or short, or a target.", notCall: true };
@@ -133,7 +137,12 @@ export async function parseCallSmart(text: string, markets?: Iterable<string>, f
   // the side when the post spells one out; then it wins, because it understands "short squeeze, long btc".
   const stated = statedSides(text);
   const side = stated.size ? (ai.side ?? (stated.size === 1 ? [...stated][0] : null)) : null;
-  const call = { ...ai, side, lean: ai.side };
-  const same = !("error" in r) && r.coin === call.coin && r.side === call.side && r.leverage === call.leverage && r.tp === call.tp && r.sl === call.sl;
+  const call = {
+    ...ai, side, lean: ai.side,
+    ...(t.tpPct != null ? { tp: null, tpPct: t.tpPct } : {}),
+    ...(t.slPct != null ? { sl: null, slPct: t.slPct } : {}),
+  };
+  const same = !("error" in r) && r.coin === call.coin && r.side === call.side && r.leverage === call.leverage && r.tp === call.tp && r.sl === call.sl
+    && r.tpPct === call.tpPct && r.slPct === call.slPct;
   return { ...call, via: same ? "rules" : "llm" };
 }
