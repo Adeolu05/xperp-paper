@@ -109,6 +109,8 @@ async function handleCall(tweetId: string | null, handle: string, text: string) 
 
   let reply: string;
   if (r.status === 403) { log("BOT_SECRET rejected by the web app: it must match Vercel's BOT_SECRET exactly."); }
+  // Only a 422 is the user's mistake. Anything else is ours (auth, prices down, bug): log it, say nothing in public.
+  if (!r.ok && r.status !== 422) { log(`api ${r.status} on call from @${handle}: ${j.error ?? ""}`); return; }
   if (!r.ok || !j.position) {
     // Only explain ourselves to people who were trying to make a call. "@xPerpBot is this real?"
     // gets no reply at all; replying to every mention would be spam, and each reply costs money.
@@ -151,6 +153,7 @@ async function handleTail(tweetId: string, handle: string, parentId: string, fad
   const body = { coin: p.c, side: side === 1 ? "long" : "short", leverage: lev ?? p.l, margin: 100, tp: fade ? p.x : p.t, sl: fade ? p.t : p.x, by: handle, src: "x", ref: `https://x.com/${handle}/status/${tweetId}`, tail: it.id, fade: fade || undefined };
   const r = await fetch(`${BASE}/api/positions`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` }, body: JSON.stringify(body) });
   const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; position?: { c: string; s: 1 | -1; l: number; e: number }; liquidation?: number };
+  if (!r.ok && r.status !== 422) { log(`api ${r.status} on tail by @${handle}: ${j.error ?? ""}`); return; }
   if (!r.ok || !j.position) { await post(`@${handle} couldn't open that: ${j.error ?? "try again"}`, tweetId); return; }
   const who = p.by ? `@${p.by}'s` : "that";
   const lines = [
@@ -171,10 +174,11 @@ async function handleClose(tweetId: string, handle: string) {
   if (!it) { await post(`@${handle} nothing open under your handle right now.`, tweetId); return; }
   const r = await fetch(`${BASE}/api/positions/${it.id}/close`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` }, body: JSON.stringify({ by: handle }) });
   const j = (await r.json()) as { outcome?: { status: string; exitPrice: number; pnlPct: number }; error?: string };
+  if (!r.ok && r.status !== 422 && r.status !== 404) { log(`api ${r.status} on close by @${handle}: ${j.error ?? ""}`); return; }
   if (!r.ok || !j.outcome) { await post(`@${handle} couldn't close that: ${j.error ?? "try again"}`, tweetId); return; }
   const o = j.outcome;
   await post(`@${handle} closed ${it.position.s === 1 ? "long" : "short"} ${it.position.c} ${it.position.l}x at ${fmt(o.exitPrice)} (${o.pnlPct >= 0 ? "+" : ""}${o.pnlPct.toFixed(1)}%)\n${BASE}/p/${it.id}`, tweetId);
-  await fetch(`${BASE}/api/positions/${it.id}`, { method: "PATCH", headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` }, body: JSON.stringify({ notified: true }) }).catch(() => {});
+  if (!DRY) await fetch(`${BASE}/api/positions/${it.id}`, { method: "PATCH", headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` }, body: JSON.stringify({ notified: true }) }).catch(() => {});
   log(`closed ${it.id} for @${handle}`);
 }
 
@@ -190,7 +194,8 @@ async function checkOutcomes() {
     const word = ({ tp: "✅ TARGET HIT", sl: "🛑 STOPPED OUT", liq: "💀 LIQUIDATED", closed: "⏹ CLOSED" } as Record<string, string>)[o.outcome.status] ?? o.outcome.status.toUpperCase();
     const text = `${word}: @${p.by} ${p.s === 1 ? "long" : "short"} ${p.c} ${p.l}x closed at ${fmt(o.outcome.exitPrice ?? 0)} (${o.pnlPct! >= 0 ? "+" : ""}${o.pnlPct!.toFixed(1)}%)\n${BASE}/p/${it.id}`;
     await post(text, it.tweetId);
-    await fetch(`${BASE}/api/positions/${it.id}`, {
+    // In a dry run nothing was posted, so leave it un-notified for the real bot to announce.
+    if (!DRY) await fetch(`${BASE}/api/positions/${it.id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
       body: JSON.stringify({ notified: true }),

@@ -56,7 +56,12 @@ export async function savePosition(token: string, position: Position): Promise<S
   if (position.by) { const k = `by:${position.by.toLowerCase()}`; await cmd("LPUSH", k, id); await cmd("LTRIM", k, 0, 999); await cmd("SADD", "callers", position.by.toLowerCase()); }
   await cmd("SADD", "open", id);
   // Tail / fade counter on the call this one copies (short ids only; tokens aren't stable keys).
-  if (position.tl && !position.tl.includes(".")) await cmd("INCR", `tails:${position.tl}`).catch(() => {});
+  // Counted per handle, so replying "tail" five times is still one tail.
+  if (position.tl && !position.tl.includes(".")) {
+    const who = position.by ? position.by.toLowerCase() : `anon:${id}`;
+    const fresh = await cmd<number>("SADD", `tailers:${position.tl}`, who).catch(() => 1);
+    if (fresh) await cmd("INCR", `tails:${position.tl}`).catch(() => {});
+  }
   return rec;
 }
 
