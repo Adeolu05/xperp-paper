@@ -70,6 +70,19 @@ export async function updatePosition(rec: Stored): Promise<void> {
   if (!storeEnabled()) return;
   await cmd("SET", `pos:${rec.id}`, JSON.stringify(rec));
   if (rec.closed) await cmd("SREM", "open", rec.id);
+  // So a reply of "tail" under either tweet can find the call.
+  if (rec.tweetId) await cmd("SET", `tweet:${rec.tweetId}`, rec.id).catch(() => {});
+  if (rec.replyId) await cmd("SET", `tweet:${rec.replyId}`, rec.id).catch(() => {});
+}
+
+/** The call a tweet belongs to: the caller's tweet or the bot's reply to it. */
+export async function byTweetId(tweetId: string): Promise<Stored | null> {
+  if (!storeEnabled()) return null;
+  const id = await cmd<string | null>("GET", `tweet:${tweetId}`).catch(() => null);
+  if (id) return getPosition(id);
+  // Calls from before the index existed: look through recent ones.
+  const recent = await getMany(await listIds("recent", 200));
+  return recent.find((s) => s.tweetId === tweetId || s.replyId === tweetId) ?? null;
 }
 
 export async function listIds(key: string, n = 50): Promise<string[]> {
