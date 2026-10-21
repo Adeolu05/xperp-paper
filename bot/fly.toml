@@ -2,9 +2,8 @@
 # (the image needs lib/ for the AI reader):
 #   fly deploy . --config bot/fly.toml --dockerfile bot/Dockerfile --ha=false
 # Secrets (X keys, BOT_SECRET, OPENROUTER_API_KEY): scripts/fly-setup.sh.
-# The Railway bot still runs on the same X token (every 45s) until Railway is back to stop it, so
-# both reply to a call for now. They share X's 300 mention reads per 15 minutes: 4s here plus
-# Railway's 45s is 245. Set 3 once this one is alone.
+# X allows 300 mention reads per 15 minutes per user: one read every 3s is exactly that. Run one bot
+# per X token, or two will reply to every call.
 app = "xperp-bot"
 primary_region = "iad"
 
@@ -12,7 +11,7 @@ primary_region = "iad"
   STATE_DIR = "/data"
   XPERP_BASE_URL = "https://xperp.fly.dev"
   DRY_RUN = "0"
-  POLL_SECONDS = "4"
+  POLL_SECONDS = "3"
   OUTCOME_CHECK_SECONDS = "5"
 
 [mounts]
