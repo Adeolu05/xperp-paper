@@ -1,0 +1,12 @@
+# Deploy from this folder (flyctl reads --config relative to the build folder): cd redis && fly deploy --ha=false
+# REDIS_PASSWORD is a secret set by scripts/fly-setup.sh (the web app's REDIS_URL carries the same one).
+app = "xperp-redis"
+primary_region = "iad"
+
+[mounts]
+  source = "redis_data"
+  destination = "/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

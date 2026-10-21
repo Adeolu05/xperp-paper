@@ -18,6 +18,9 @@ const HOST = (process.env.NEXT_PUBLIC_BASE_URL ?? "https://xperp.up.railway.app"
 const COIN = "SOL";
 const LEV = 20;
 const BACK = 30;
+// Plain-words calls. The bot's AI reader (lib/llmParse.ts) read each as: long SOL 1x target 150,
+// short ETH 20x, long BTC 50x +100% / -25% (checked 2026-10-21).
+const EXAMPLES = ["I bet SOL hits 150", "ETH is about to dump, short it 20x", "bullish on BTC, 50x, tp 2x sl 25%"];
 
 // The bot's own number format: two decimals from 100 up, five significant digits below.
 const fmt = (n: number) => (n >= 100 ? n.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : n.toLocaleString("en-US", { maximumSignificantDigits: 5 }));
@@ -71,12 +74,11 @@ export default function HowItWorks({ src }: { src: string }) {
       </div>
       <ol className="how-grid">
         <li>
-          <Tweet name="You" handle="you" avatar={you} time={time} replies={1}
-            media={<img src="/how/laptop.webp" alt="Stickers on a laptop lid: Long SOL 20x, 1000x, Short 50x, BTC 500x" width={1200} height={800} loading="lazy" />}>
-            {call}
-          </Tweet>
+          <Tweet name="You" handle="you" avatar={you} time={time} replies={1}>{call}</Tweet>
           <h3><span>1</span>You tweet the call</h3>
-          <p>Tag the bot with a side, a coin and leverage. Target and stop are optional: a price, or a return on margin. tp 3x is +200%, sl 50% loses half.</p>
+          <p>Tag the bot and write it the way you'd say it. It reads the coin, the side and the leverage (1x if you leave it out). Target and stop are optional: a price, or a return on margin. tp 3x is +200%, sl 50% loses half.
+            <span className="how-ex">{EXAMPLES.map((e) => <code key={e}>@{BOT} {e}</code>)}</span>
+          </p>
         </li>
         <li>
           <Tweet name="xPerp" handle={BOT} avatar={<img src="/how/xperp.webp" alt="" width={40} height={40} />} time={time}
@@ -103,9 +105,9 @@ export default function HowItWorks({ src }: { src: string }) {
 type Parent = { name: string; handle: string; avatar: ReactNode; ago: string; text: ReactNode };
 
 // A post as X draws it on its own page: the post it answers (if any) joined by the thread line,
-// then header, text, media, timestamp and the action row.
+// then header, text, timestamp and the action row.
 // `player` is a link's card as X plays it under the text (the post's own link is hidden then).
-function Tweet({ name, handle, avatar, time, parent, media, player, replies, children }: { name: string; handle: string; avatar: ReactNode; time: string; parent?: Parent; media?: ReactNode; player?: ReactNode; replies?: number; children: ReactNode }) {
+function Tweet({ name, handle, avatar, time, parent, player, replies, children }: { name: string; handle: string; avatar: ReactNode; time: string; parent?: Parent; player?: ReactNode; replies?: number; children: ReactNode }) {
   return (
     <article className="tweet">
       {parent && (
@@ -123,7 +125,6 @@ function Tweet({ name, handle, avatar, time, parent, media, player, replies, chi
         <Icon d="M5 12h.01M12 12h.01M19 12h.01" />
       </header>
       <p className="tw-text">{children}</p>
-      {media && <div className="tw-media">{media}</div>}
       {player && <><div className="tw-player">{player}</div><p className="tw-from">From {HOST}</p></>}
       <p className="tw-time">{time}</p>
       <footer className="tw-acts">

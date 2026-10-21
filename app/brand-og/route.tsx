@@ -32,7 +32,7 @@ export async function GET() {
             <span style={{ fontFamily: HEAD, fontSize: 42, fontWeight: 800, letterSpacing: -1.5 }}>xperp</span>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-            <span style={{ fontFamily: HEAD, fontSize: 76, fontWeight: 800, letterSpacing: -3, lineHeight: 0.98 }}>Call it in a tweet. Let the chart grade you.</span>
+            <span style={{ fontFamily: HEAD, fontSize: 76, fontWeight: 800, letterSpacing: -3, lineHeight: 0.98 }}>Tweet your conviction. Let everyone watch it play out.</span>
             <span style={{ fontSize: 26, color: MUTED, lineHeight: 1.35 }}>{`Perp calls at live ${SRC} prices, with a card that stays live inside X.`}</span>
           </div>
           <div style={{ display: "flex", alignSelf: "flex-start", padding: "14px 20px", borderRadius: 12, background: SURF, border: `1px solid ${LINE}`, fontSize: 26, fontWeight: 600 }}>

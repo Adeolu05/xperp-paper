@@ -655,6 +655,8 @@ body:has(.themed[data-theme="paper"]) { background: #efe7d6; background-image: n
 .how-grid h3 span { color: var(--on-field-2); font-weight: 700; }
 .how-grid > li > p { margin: 0; color: var(--on-field-2); font-size: 15px; line-height: 1.5; max-width: 44ch; text-wrap: pretty; }
 .how-grid > li > p a { color: var(--on-field); }
+.how-ex { display: grid; gap: 6px; margin-top: 14px; }
+.how-ex code { font-family: var(--mono); font-size: 13px; color: var(--on-field); overflow-wrap: anywhere; }
 .how .nw { white-space: nowrap; }
 
 .tweet { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 16px 16px 0; border-radius: var(--r-sm); background: #ffffff; color: var(--x-fg); }
@@ -672,8 +674,8 @@ body:has(.themed[data-theme="paper"]) { background: #efe7d6; background-image: n
 .tw-pid { margin: 0; font-size: 15px; line-height: 20px; color: var(--x-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tw-pid b { color: var(--x-fg); font-weight: 700; }
 .tw-ptext { margin: 2px 0 0; padding-bottom: 20px; font-size: 15px; line-height: 20px; overflow-wrap: anywhere; }
-.tw-media { position: relative; flex: 1 0 auto; aspect-ratio: 3 / 2; margin: 12px 0 0; border: 1px solid var(--x-line-2); border-radius: var(--r-sm); overflow: hidden; }
-.tw-media img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+/* The call is text only and much shorter than the two cards, so on three columns its step follows right under it. */
+@media (min-width: 1101px) { .how-grid > li:first-child { grid-template-rows: auto auto 1fr; } }
 /* A link's player, at the 480×360 shape the card asks X for. */
 .tw-player { container: how / inline-size; position: relative; aspect-ratio: 4 / 3; margin: 12px 0 0; border: 1px solid var(--x-line-2); border-radius: var(--r-sm); overflow: hidden; }
 .tw-player > * { position: absolute; inset: 0; }

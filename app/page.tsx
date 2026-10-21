@@ -41,7 +41,7 @@ export default async function Landing({ searchParams }: Props) {
         </div>
         <div className="hero-foot" data-gy>
           <div className="hero-say">
-            <h1>Call it in a tweet. Let the chart grade you.</h1>
+            <h1>Tweet your conviction. Let everyone watch it play out.</h1>
             <p className="hero-links"><Link className="btn" href="/trade">Open a call</Link><a className="btn ghost" href="#how">How it works</a></p>
           </div>
           <TryIt />

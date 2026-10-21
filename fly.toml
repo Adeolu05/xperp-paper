@@ -1,0 +1,28 @@
+# The web app on Fly. One machine that never sleeps: it holds the MagicBlock oracle socket, records
+# candles to Redis and serves the live stream from memory. Deploy from the repo root:
+#   fly deploy --ha=false --build-arg NEXT_PUBLIC_PRIVY_APP_ID="$(vault get PRIVY_APP_ID)"
+# Secrets (REDIS_URL, POSITION_SECRET, BOT_SECRET, PRIVY_APP_SECRET, SOLANA_RPC_URL): scripts/fly-setup.sh.
+app = "xperp"
+primary_region = "iad" # MagicBlock's oracle is us.magicblock.app
+
+[build]
+  dockerfile = "Dockerfile"
+
+[build.args]
+  NEXT_PUBLIC_BASE_URL = "https://xperp.fly.dev"
+  NEXT_PUBLIC_BOT_HANDLE = "xPerpBot"
+  NEXT_PUBLIC_REAL_TAIL = "1"
+
+[env]
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
