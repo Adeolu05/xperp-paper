@@ -6,10 +6,9 @@
 //   tpPct / slPct in place of tp / sl: a return on margin in % ("tp 3x" = 200, "sl 50%" = -50), priced at the entry.
 //   { text: "Open 50x long on btc tp 90k sl 75k", by?: "coon", src?: "x", ref?: "<tweet url>" }
 import { NextResponse } from "next/server";
-import { getMids, SOURCE_NAME } from "@/lib/prices";
+import { getMarketStats, getMids, SOURCE_NAME } from "@/lib/prices";
 import { parseCall } from "@/lib/parse";
 import { cached } from "@/lib/cache";
-import { getMarketStats } from "@/lib/hl";
 import { checkDraft, normalizeTheme, liqPrice, priceForReturn, fmtPct, sideName, type Position, type Side } from "@/lib/position";
 import { newNonce, signPosition } from "@/lib/token";
 import { baseUrl } from "@/lib/url";

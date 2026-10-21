@@ -6,10 +6,10 @@ import { parseCall } from "@/lib/parse";
 
 const BOT = process.env.NEXT_PUBLIC_BOT_HANDLE ?? "xPerpBot";
 const EXAMPLES = [
-  `@${BOT} long BTC 20x tp 90k sl 75k`,
-  `@${BOT} short $ETH x10 target 3000 stop 3400`,
-  `@${BOT} buy sol 5x`,
-  `@${BOT} open 50x long on hype tp 60 sl 48`,
+  `@${BOT} long SOL 20x tp 3x sl 50%`,
+  `@${BOT} short $ETH x10 tp 200% sl 50%`,
+  `@${BOT} long BTC 1000x tp 2x`,
+  `@${BOT} buy hype 5x`,
 ];
 const k = (n: number) => (n >= 10_000 ? `${+(n / 1000).toFixed(1)}k` : String(+n.toFixed(4)));
 

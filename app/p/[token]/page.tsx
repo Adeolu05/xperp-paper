@@ -52,7 +52,7 @@ export default async function PositionPage({ params }: Props) {
   if (!settled) {
     try { const o = await computeOutcome(p, r.stored?.scanned); if (o.outcome.status !== "open") settled = { status: o.outcome.status, exitPrice: o.outcome.exitPrice as number, exitTime: o.outcome.exitTime as number, pnlPct: o.pnlPct as number }; } catch {}
   }
-  const who = p.by ? `@${p.by}` : "A paper";
+  const who = p.by ? `@${p.by}` : "A";
   const tweet = settled
     ? `${who} ${sideName(p.s)} ${p.c} ${p.l}x from ${fmtPrice(p.e)} → ${STATUS_LABEL[settled.status].toLowerCase()}, ${fmtPct(settled.pnlPct)} in ${fmtAgo(settled.exitTime - p.ts)}`
     : `${who} ${sideName(p.s)} ${p.c} ${p.l}x from ${fmtPrice(p.e)}${p.t ? `, target ${fmtPrice(p.t)}` : ""}${p.x ? `, stop ${fmtPrice(p.x)}` : ""}. Live PnL:`;

@@ -10,8 +10,8 @@ export default function WalletChipInner() {
   const handle = user?.twitter?.username;
   const addr = usable[0]?.wallet.address;
   return (
-    <button type="button" className="live" title={addr ? `${addr}. Click to sign out.` : "Sign out"} onClick={() => logout()}>
-      <span className="dot" />{handle ? `@${handle}` : "signed in"}{addr ? <b>{shortAddr(addr)}</b> : null}
+    <button type="button" className="btn ghost sm wallet" title={addr ? `${addr}. Click to sign out.` : "Sign out"} onClick={() => logout()}>
+      {handle ? `@${handle}` : "signed in"}{addr ? <b>{shortAddr(addr)}</b> : null}
     </button>
   );
 }

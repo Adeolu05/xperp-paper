@@ -32,8 +32,10 @@ const SECRET = must("BOT_SECRET");
 const TRY_AT = process.argv.indexOf("--try");
 const TRY = TRY_AT >= 0 ? process.argv.slice(TRY_AT + 1).join(" ").trim() : null;
 const DRY = TRY !== null || process.env.DRY_RUN === "1" || process.argv.includes("--dry"); // --dry works on Windows too
-const POLL = Number(process.env.POLL_SECONDS ?? 45) * 1000;
-const CHECK = Number(process.env.OUTCOME_CHECK_SECONDS ?? 120) * 1000;
+// X allows 300 mention reads per 15 minutes per user (one every 3s); reads are billed per post returned,
+// so an empty poll is free (docs.x.com rate limits and pricing, read 2026-10-21).
+const POLL = Math.max(3, Number(process.env.POLL_SECONDS ?? 5)) * 1000;
+const CHECK = Number(process.env.OUTCOME_CHECK_SECONDS ?? 10) * 1000;
 // On a host with a persistent volume, point STATE_DIR at it so a redeploy keeps the last-seen mention.
 const STATE = path.join(process.env.STATE_DIR || here, "state.json");
 
@@ -74,8 +76,14 @@ async function main() {
   }
   await pollMentions();
   await checkOutcomes();
-  setInterval(() => pollMentions().catch((e) => log("poll error", e?.message ?? e)), POLL);
-  setInterval(() => checkOutcomes().catch((e) => log("outcome error", e?.message ?? e)), CHECK);
+  // Each round starts after the last one ends: at a 5s poll, overlapping rounds would read the same
+  // mentions (or the same settled call) twice and reply twice.
+  const every = (ms: number, name: string, fn: () => Promise<void>) => {
+    const run = () => { fn().catch((e) => log(`${name} error`, e?.message ?? e)).finally(() => setTimeout(run, ms)); };
+    setTimeout(run, ms);
+  };
+  every(POLL, "poll", pollMentions);
+  every(CHECK, "outcome", checkOutcomes);
 }
 
 async function pollMentions() {

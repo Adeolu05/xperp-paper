@@ -22,8 +22,16 @@ export async function computeOutcome(p: Position, scannedFrom?: number): Promise
   const midsP = getMids([p.c]).catch(() => ({} as Record<string, number>));
   for (let i = 0; i < MAX_CHUNKS && from < end && outcome.status === "open"; i++) {
     const to = Math.min(from + CHUNK_MS, end);
-    const candles = await getCandles(p.c, from, to, "1m").catch(() => [] as Awaited<ReturnType<typeof getCandles>>);
-    if (!candles.length) break;
+    const candles = await getCandles(p.c, from, to, "1m").catch(() => null);
+    if (!candles) break; // store or feed error: try again next check
+    if (!candles.length) {
+      // Nothing recorded for this stretch (before recording began, or the recorder was down). Once it is
+      // safely in the past it never fills in, so move on instead of stalling here.
+      if (to > now - 2 * 60_000) break;
+      scanned = Math.max(scanned, to);
+      from = to;
+      continue;
+    }
     outcome = resolveOutcome(p, candles);
     // The last candle may still be forming, so the next scan starts from it, not after it.
     scanned = Math.max(scanned, candles[candles.length - 1].t);

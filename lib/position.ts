@@ -12,7 +12,7 @@ export const isTheme = (v: unknown): v is CardTheme => normalizeTheme(v) !== und
 
 export interface Position {
   v: 1;
-  c: string; // coin, e.g. "BTC" (Hyperliquid perp symbol)
+  c: string; // coin, e.g. "BTC" (the feed's base symbol; calls from before the switch may say "kPEPE")
   s: Side;
   l: number; // leverage
   m: number; // paper margin in USD

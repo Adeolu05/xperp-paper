@@ -14,8 +14,8 @@ export async function GET(req: Request) {
     // Bucket the start time so many viewers of the same card share one upstream call.
     const iv = interval ?? pickInterval(Date.now() - start)[0];
     const bucket = Math.floor(start / 60_000);
-    const data = await cached(`candles:${coin}:${iv}:${bucket}`, 15_000, () => getCandles(coin, start, Date.now(), iv));
-    return NextResponse.json(data, { headers: { "cache-control": "public, max-age=10, s-maxage=10" } });
+    const data = await cached(`candles:${coin}:${iv}:${bucket}`, 2_000, () => getCandles(coin, start, Date.now(), iv));
+    return NextResponse.json(data, { headers: { "cache-control": "public, max-age=2, s-maxage=2" } });
   } catch {
     return NextResponse.json({ error: "candles unavailable" }, { status: 502 });
   }

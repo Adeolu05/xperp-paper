@@ -2,7 +2,7 @@
 // The trade page: compose a call on the left, see the exact card X will show on the right.
 // Logic (parse, draft checks, open, tail/fade, feed) is unchanged; this is the layout layer.
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MarketStat } from "@/lib/hl";
+import type { MarketStat } from "@/lib/markets";
 import { useLivePrices } from "@/lib/live";
 import { fetchCandles, fetchMarkets } from "@/lib/client";
 import { checkDraft, fmtPct, fmtPrice, isYolo, leverageSteps, liqPrice, maxLeverage, pnlUsd, priceForReturn, sideName, THEMES, normalizeTheme, type Candle, type CardTheme, type Position, type Side } from "@/lib/position";
@@ -15,7 +15,6 @@ const TIMEFRAMES: [string, number][] = [["1m", 60], ["5m", 300], ["15m", 900], [
 const LEV_PRESETS = [5, 10, 20, 50, 100, 250]; // plus the market's max; one row on a phone
 const MARGIN_PRESETS = [50, 100, 500, 1000];
 
-const fmtBig = (n: number) => n >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n).toLocaleString("en-US")}`;
 
 export default function Terminal() {
   const [markets, setMarkets] = useState<MarketStat[]>([]);
@@ -76,7 +75,8 @@ export default function Terminal() {
   const { prices: livePrices, feed } = useLivePrices(coin ? [coin, ...markets.slice(0, 40).map((m) => m.coin)] : []);
   useEffect(() => { if (Object.keys(livePrices).length) setMids((prev) => ({ ...prev, ...livePrices })); }, [livePrices]);
 
-  // Candles for the selected market + timeframe (≈150 bars), refreshed every 20s.
+  // Candles for the selected market + timeframe (≈150 bars). The card shapes the forming one from live
+  // ticks; this reload every 20s only brings the history back in line with the server.
   useEffect(() => {
     let alive = true;
     const sec = TIMEFRAMES.find((t) => t[0] === tf)![1];
@@ -218,20 +218,19 @@ export default function Terminal() {
               <span><span className="mname">{coin}-USD</span><span className="mtag">Perp · up to {maxLev}x</span></span>
               <span className="mnum">
                 <span className="mprice">{price ? fmtPrice(price) : "…"}</span>
-                <span className={`mchg ${(stat?.change24h ?? 0) >= 0 ? "up" : "down"}`}>{stat ? `${fmtPct(stat.change24h * 100)} today` : " "}</span>
+                <span className={`mchg ${(stat?.change24h ?? 0) >= 0 ? "up" : "down"}`}>{stat?.change24h != null ? `${fmtPct(stat.change24h * 100)} today` : " "}</span>
               </span>
             </button>
             {pickerOpen && (
               <div className="mmenu" role="listbox">
                 <input autoFocus className="msearch" placeholder="Search markets" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search markets" />
-                <div className="mhead"><span>Market</span><span>Price</span><span>24h</span><span>Volume</span></div>
+                <div className="mhead"><span>Market</span><span>Price</span><span>24h</span></div>
                 <div className="mlist">
                   {filtered.map((m) => (
                     <button type="button" key={m.coin} role="option" aria-selected={m.coin === coin} className="mrow" onClick={() => { setCoin(m.coin); setPickerOpen(false); setSearch(""); }}>
                       <span className="mcoin"><CoinIcon coin={m.coin} size={18} />{m.coin}</span>
                       <span className="mono">{fmtPrice(mids[m.coin] ?? m.mark)}</span>
-                      <span className={`mono ${m.change24h >= 0 ? "up" : "down"}`}>{fmtPct(m.change24h * 100)}</span>
-                      <span className="mono muted">{fmtBig(m.volume24h)}</span>
+                      <span className={`mono ${(m.change24h ?? 0) >= 0 ? "up" : "down"}`}>{m.change24h != null ? fmtPct(m.change24h * 100) : "-"}</span>
                     </button>
                   ))}
                   {filtered.length === 0 && <div className="empty">No market called “{search}”.</div>}
@@ -326,9 +325,9 @@ export default function Terminal() {
             </>
           )}
           <dl className="mstats">
-            <div><dt>24h volume</dt><dd>{stat ? fmtBig(stat.volume24h) : "…"}</dd></div>
-            <div><dt>Open interest</dt><dd>{stat ? fmtBig(stat.openInterest) : "…"}</dd></div>
-            <div><dt>Funding / 1h</dt><dd className={(stat?.funding ?? 0) >= 0 ? "up" : "down"}>{stat ? `${(stat.funding * 100).toFixed(4)}%` : "…"}</dd></div>
+            <div><dt>24h high</dt><dd>{!stat ? "…" : stat.high24h != null ? fmtPrice(stat.high24h) : "-"}</dd></div>
+            <div><dt>24h low</dt><dd>{!stat ? "…" : stat.low24h != null ? fmtPrice(stat.low24h) : "-"}</dd></div>
+            <div><dt>Max leverage</dt><dd>{maxLev}x</dd></div>
           </dl>
         </section>
       </div>

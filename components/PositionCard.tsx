@@ -1,6 +1,6 @@
 "use client";
 // Live position card. Used on the full page and inside the X embed.
-// Price over Hyperliquid's websocket; 1-minute candles that keep forming from the ticks.
+// Live price from our /api/stream (Pyth via MagicBlock); 1-minute candles that keep forming from the ticks.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchCandles as getCandles } from "@/lib/client";
 import { useLivePrices, useTween } from "@/lib/live";
@@ -15,10 +15,11 @@ import { asciiField } from "@/lib/ascii";
 const MIN = 60_000;
 const EMBED_BARS = 45; // ~45 minutes of 1m candles inside the X card
 
-export interface Draft { candles: Candle[]; price: number | null; chartHeight?: number }
+export interface Draft { candles: Candle[]; price: number | null; chartHeight?: number; live?: boolean }
 
 /** `draft` turns the card into the live preview on the trade page: candles and price come from
- *  the parent, nothing is fetched, no actions. Everything else renders exactly as it will on X. */
+ *  the parent, nothing is fetched, no actions. Everything else renders exactly as it will on X.
+ *  `draft.live` is the landing's demo call: it reads as an open call, and Tail / Fade lead to the trade page. */
 export default function PositionCard({ position: p, embed = false, pageUrl, shareRef, draft, tails = 0, settled }: { position: Position; embed?: boolean; pageUrl?: string; shareRef?: string; draft?: Draft; tails?: number; settled?: Outcome | null }) {
   const [price, setPrice] = useState<number | null>(null);
   const [flash, setFlash] = useState<"up" | "down" | "">("");
@@ -51,7 +52,12 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
     return () => { alive = false; clearInterval(id); };
   }, [p, embed, draft]);
 
-  // 2) Live price from the shared feed (Hyperliquid ws → Pyth → poll). Each tick shapes the forming candle.
+  // A draft's candles come from the parent; take them again whenever it reloads them.
+  const draftCandles = draft?.candles;
+  useEffect(() => { if (draftCandles) setCandles(draftCandles); }, [draftCandles]);
+
+  // 2) Live price from the shared feed (stream, else polling). Each tick shapes the forming candle,
+  //    drafts included, so every chart moves with the price instead of waiting for the next reload.
   const { prices, feed } = useLivePrices(draft ? [] : [p.c]);
   const livePx = draft ? draft.price : prices[p.c] ?? null;
   useEffect(() => {
@@ -62,7 +68,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
     if (prev != null && px !== prev) { setFlash(px > prev ? "up" : "down"); const t = setTimeout(() => setFlash(""), 350); return () => clearTimeout(t); }
   }, [livePx]);
   useEffect(() => {
-    if (livePx == null || draft) return;
+    if (livePx == null) return;
     const px = livePx;
     setCandles((cs) => {
       if (!cs.length) return cs;
@@ -76,7 +82,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
       const upd = { ...last, c: px, h: Math.max(last.h, px), l: Math.min(last.l, px) };
       return [...cs.slice(0, -1), upd];
     });
-  }, [livePx, embed, draft]);
+  }, [livePx, embed]);
   useEffect(() => {
     const clock = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(clock);
@@ -99,12 +105,12 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
   const lo = p.s === 1 ? (p.x ?? liq) : (p.t ?? p.e * (1 - 1 / p.l));
   const hi = p.s === 1 ? (p.t ?? p.e * (1 + 1 / p.l)) : (p.x ?? liq);
   const markerPct = refPrice == null ? 50 : Math.min(100, Math.max(0, ((refPrice - lo) / (hi - lo)) * 100));
-  const statusText = draft ? "Preview" : STATUS_LABEL[outcome.status];
-  const statusClass = draft ? "preview" : outcome.status;
-  const shownCandles = draft ? draft.candles : candles;
+  const preview = !!draft && !draft.live;
+  const statusText = preview ? "Preview" : STATUS_LABEL[outcome.status];
   const elapsed = (closed && outcome.exitTime ? outcome.exitTime : now) - p.ts;
-  const tailHref = `/trade?tail=${encodeURIComponent(shareRef ?? "")}`;
-  const fadeHref = `/trade?fade=${encodeURIComponent(shareRef ?? "")}`;
+  const tailHref = draft?.live ? "/trade" : `/trade?tail=${encodeURIComponent(shareRef ?? "")}`;
+  const fadeHref = draft?.live ? "/trade" : `/trade?fade=${encodeURIComponent(shareRef ?? "")}`;
+  const actions = (!!shareRef || !!draft?.live) && !closed;
   const other = sideName(p.s === 1 ? -1 : 1);
 
   // Three tones, not two: flat (|pnl| < 0.01%) and "no price yet" are graphite, not green.
@@ -121,14 +127,13 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
     <article className={`card ${toneClass} ${side}${embed ? " embed" : ""}${draft ? " draft" : ""}`} data-theme={theme} aria-live={draft ? undefined : "polite"}>
       {theme === "paper" && field && <pre className="ascii-bg" aria-hidden="true" suppressHydrationWarning>{field}</pre>}
       <header className="card-head">
-        <span className="brandmark"><span className="brand-dot" />xPerp</span>
+        <span className="brandmark"><img src="/brand/mark.svg" alt="" width={20} height={20} />xperp</span>
         <span className="card-chips">
           {p.tl && <span className="tailtag">{p.fd ? "fade" : "tail"}</span>}
           {p.src === "x"
             ? (p.ref ? <a className="src x" href={p.ref} target="_blank" rel="noreferrer" title="Opened by the bot from this tweet">on X</a> : <span className="src x">on X</span>)
             : <span className="src web" title="Opened on the website with a typed handle. Not verified.">via web</span>}
-          <span className={`side ${side}`}><Tri up={p.s === 1} />{side.toUpperCase()} {p.l}x</span>
-          <span className={`status ${statusClass}`}><span className="dot" />{statusText}</span>
+          <span className={`side ${side}`}><Tri up={p.s === 1} />{p.s === 1 ? "Long" : "Short"} {p.l}x</span>
         </span>
       </header>
 
@@ -155,7 +160,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
 
       <div className="chart-row">
         <PriceChart
-          candles={shownCandles}
+          candles={candles}
           live={closed ? null : price}
           levels={{ entry: p.e, tp: p.t, sl: p.x, liq }}
           side={p.s}
@@ -173,7 +178,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         <div><span className="k">Target</span><span className={`v ${p.t ? "up" : "muted"}`}>{p.t ? fmtPrice(p.t) : "none"}</span></div>
         <div><span className="k">Stop</span><span className={`v ${p.x ? "down" : "muted"}`}>{p.x ? fmtPrice(p.x) : "none"}</span></div>
         <div><span className="k">Liq</span><span className="v">{fmtPrice(liq)}</span></div>
-        {draft
+        {preview
           ? <div><span className="k">Size</span><span className="v">${(p.m * p.l).toLocaleString("en-US")}</span></div>
           : <div><span className="k">{closed ? "Held" : "Open for"}</span><span className="v">{fmtAgo(elapsed)}</span></div>}
       </div>
@@ -181,9 +186,9 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
       <div className="progress" aria-hidden="true"><div className="track"><div className="marker" style={{ left: `${markerPct}%` }} /></div></div>
 
       <footer className="card-actions">
-        {draft && <span className="foot-note">This is the card people see on X. Entry locks at the live price when you open.</span>}
-        {shareRef && !closed && <a className={`act tail ${side}`} href={tailHref} target={embed ? "_blank" : undefined} rel="noreferrer"><Arrow up={p.s === 1} /><span className="lbl">Tail {side}</span></a>}
-        {shareRef && !closed && <a className={`act fade ${other}`} href={fadeHref} target={embed ? "_blank" : undefined} rel="noreferrer"><span className="lbl">Fade {other}</span></a>}
+        {preview && <span className="foot-note">This is the card people see on X. Entry locks at the live price when you open.</span>}
+        {actions && <a className={`act tail ${side}`} href={tailHref} target={embed && !draft ? "_blank" : undefined} rel="noreferrer"><Arrow up={p.s === 1} /><span className="lbl">Tail {side}</span></a>}
+        {actions && <a className={`act fade ${other}`} href={fadeHref} target={embed && !draft ? "_blank" : undefined} rel="noreferrer"><span className="lbl">Fade {other}</span></a>}
         {embed && pageUrl && closed && <a className="act ghost" href={pageUrl} target="_blank" rel="noreferrer"><CopyIcon /><span className="lbl">See the full card</span></a>}
         {embed && pageUrl && <a className="cardlink" href={pageUrl} target="_blank" rel="noreferrer" aria-label="Open the live card" />}
         {!embed && !draft && <span className="foot-note">{closed && outcome.exitTime ? `Settled ${new Date(outcome.exitTime).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} at ${fmtPrice(outcome.exitPrice as number)}` : `Paper position, ${feed === "off" ? "connecting" : "live"}`}{tails > 0 ? ` · tailed ${tails}×` : ""}{p.src !== "x" ? " · handle typed on the site, not verified" : ""}</span>}

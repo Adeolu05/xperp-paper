@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { MARKETS } from "@/lib/hl";
+import { MARKETS } from "@/lib/markets";
 import { fetchCandles, fetchMids as getMids } from "@/lib/client";
 import PriceChart from "./PriceChart";
 import type { Candle } from "@/lib/position";

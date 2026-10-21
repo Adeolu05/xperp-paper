@@ -1,8 +1,7 @@
-// Generates public/coins/<SYMBOL>.svg for every Hyperliquid perp (runs as `prebuild`).
+// Generates public/coins/<SYMBOL>.svg for every market we price (runs as `prebuild`).
 //   1. cryptocurrency-icons (CC0)   — full coin icons (mark on its own coloured disc)
 //   2. @web3icons/core (MIT)        — bare branded marks, much wider coverage
-// Only coins listed on Hyperliquid right now are written (fetched from the public API);
-// if that fetch fails (offline), every icon is written. Coins in neither pack get a
+// The market list is lib/mb-feeds.ts (MagicBlock's Pyth feeds). Coins in neither pack get a
 // lettered badge at render time. public/coins is generated, not committed.
 import fs from "node:fs";
 import path from "node:path";
@@ -32,25 +31,17 @@ for (const f of fs.readdirSync(w3dir)) {
   if (!found.has(sym)) found.set(sym, svg);
 }
 
-// Hyperliquid perp names. "kPEPE" style (1000x units) maps to the PEPE icon.
-let listed = null;
-try {
-  const res = await fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "meta" }), signal: AbortSignal.timeout(8000) });
-  const meta = await res.json();
-  listed = meta.universe.map((u) => u.name);
-} catch {
-  console.log("couldn't reach Hyperliquid; writing every icon");
-}
+// Feed coins, read from the generated list (plain text, so no TypeScript loader is needed).
+const feeds = fs.readFileSync(path.join(root, "lib", "mb-feeds.ts"), "utf8");
+const names = [...feeds.matchAll(/coin: "([^"]+)"/g)].map((m) => m[1]);
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 let n = 0;
-const names = listed ?? [...found.keys()];
 for (const name of names) {
-  const base = /^k[A-Z]/.test(name) ? name.slice(1) : name;
-  const svg = found.get(base.toUpperCase());
+  const svg = found.get(name.toUpperCase());
   if (!svg) continue;
   fs.writeFileSync(path.join(out, `${name.toUpperCase()}.svg`), svg);
   n++;
 }
-console.log(`wrote ${n} coin icons${listed ? ` for ${listed.length} Hyperliquid perps` : ""}`);
+console.log(`wrote ${n} coin icons for ${names.length} markets`);

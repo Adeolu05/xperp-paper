@@ -61,7 +61,7 @@ export default function CallsTable({ mids }: { mids: Record<string, number> }) {
                     <td><span className="mcoin"><CoinIcon coin={p.c} size={18} /><b>{p.c}</b></span></td>
                     <td><span className={`side ${sideName(p.s)}`}>{sideName(p.s).toUpperCase()} {p.l}x</span></td>
                     <td className={`mono ${pct == null ? "" : pct >= 0 ? "up" : "down"}`}><b>{pct == null ? "…" : fmtPct(pct)}</b></td>
-                    <td><span className={`status ${status}`}><span className="dot" />{STATUS_LABEL[status as keyof typeof STATUS_LABEL] ?? status}</span></td>
+                    <td><span className={`status ${status}`}>{STATUS_LABEL[status as keyof typeof STATUS_LABEL] ?? status}</span></td>
                     <td className="muted">{p.by ? <a className="bylink" href={`/u/${p.by}`} onClick={(e) => e.stopPropagation()}>@{p.by}</a> : "anon"}{p.src === "x" ? <span className="src x">X</span> : <span className="src web">web</span>}</td>
                     <td className="mono muted">{fmtAgo(now - p.ts)}</td>
                     <td className="mono">{fmtPrice(p.e)}</td>

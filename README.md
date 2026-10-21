@@ -1,8 +1,8 @@
-# xPerp Paper
+# xPerp
 
-Paper perp positions you can share. Entry is taken from Hyperliquid the moment a position opens; leverage, TP and SL are signed into the link so nobody can edit a call after the fact. The link renders as a live PnL card on X (Player Card) and anywhere else that unfurls links.
+Paper perp positions you can share. Entry is the Pyth price (read from MagicBlock's oracle) the moment a position opens; leverage, TP and SL are signed into the link so nobody can edit a call after the fact. The link renders as a live PnL card on X (Player Card) and anywhere else that unfurls links.
 
-No database, no wallets, no real money. This is step 1. Step 2 is the `@xPerpBot` X bot, which calls the same API.
+Calls are tweeted at `@xPerpBot`, which calls the same API. Real trades go through Jupiter Perps from the user's own wallet: sign in with X (Privy makes a Solana wallet) or with Phantom, Solflare or Backpack.
 
 ## Run it
 
@@ -19,8 +19,8 @@ Runs on Railway: the `web` service builds from the root `Dockerfile`, the `bot` 
 
 ## What's in it
 
-- **Terminal** (`/`): market strip with real 24h change, volume, open interest and funding from Hyperliquid; searchable market picker (every HL perp); candlestick chart with 1m–1d timeframes and your draft TP/SL/liq drawn live; order ticket with leverage/margin presets, TP/SL % helpers, est. PnL at each level and risk/reward; recent-calls and your-calls tables.
-- **Card** (`/p/:ref`): live 1-minute candles that keep forming from websocket ticks, PnL flash, levels bar, **Tail** button.
+- **Terminal** (`/`): market strip with 24h change, high and low from the candles we record; searchable market picker (every MagicBlock feed with a live price); candlestick chart with 1m–1d timeframes and your draft TP/SL/liq drawn live; order ticket with leverage/margin presets, TP/SL % helpers, est. PnL at each level and risk/reward; recent-calls and your-calls tables.
+- **Card** (`/p/:ref`): live 1-minute candles that keep forming from streamed ticks, PnL flash, levels bar, **Tail** button.
 - **Embed** (`/embed/:ref`): the same card sized for X's player frame (zoomed candles, far levels pinned to the edges).
 - **Tail**: `/?tail=<ref>` opens the terminal pre-filled with that call's market, side, leverage, TP and SL. The new position carries `tl` (tail of). Paper today; the same button becomes real-money copy via Hyperliquid Builder Codes later.
 - **Bot** (`bot/`): `@xPerpBot` worker, see below.
@@ -43,9 +43,11 @@ Runs on Railway: the `web` service builds from the root `Dockerfile`, the `bot` 
 | `GET /api/positions/:ref` | Position + current outcome (bot polls this) |
 | `PATCH /api/positions/:id` | Bot attaches tweet/reply ids, marks notified (`Authorization: Bearer BOT_SECRET`) |
 | `GET /api/feed?by=&n=&open=1` | Recent calls / a caller's calls / open positions (store) |
-| `GET /api/markets` | 24h stats for all perps |
+| `GET /api/markets` | Every priced market with 24h change, high, low |
 | `GET /api/profile/:handle` | Stats + calls for a caller (settles outcomes) |
-| `GET /api/mids`, `GET /api/candles` | Hyperliquid proxies used by the card |
+| `GET /api/mids`, `GET /api/candles` | Latest prices and recorded candles |
+| `GET /api/stream?coins=` | Live prices as server-sent events (the browser ticker) |
+| `GET /api/price-health` | Oracle connection, feed freshness, candle store |
 
 ## Running the bot
 
@@ -97,19 +99,18 @@ With `OPENROUTER_API_KEY` (or `LLM_PARSER_KEY`) in the bot's env, the bot has a 
 
 ## Price feeds
 
-Live prices come from one shared feed in the browser (`lib/live.ts`), in this order:
+Every price is Pyth, read from MagicBlock's oracle: Pyth Lazer feeds written to accounts on MagicBlock's Solana rollup (program `PriCems5tHihc6UDXDjzjeawomAwBduWMGAi8ZUjppd`). Reading them is free and needs no key.
 
-1. **Hyperliquid websocket** (`allMids`): per-viewer connection, sub-second ticks. Source of truth for entry, PnL and outcomes, so paper matches what a real tail on the venue would see.
-2. **Pyth Hermes stream** (SSE, ~400ms): comes up automatically if Hyperliquid doesn't deliver within 4s or drops. Free public endpoint; set `NEXT_PUBLIC_PYTH_HERMES_URL` / `PYTH_HERMES_URL` for a paid or dedicated one. Symbols map to Pyth feed ids via `/api/pyth-feeds` (cached 1h).
-3. **Polling** our own `/api/mids` every 3s as a last resort.
-
-**Prices come from Pyth by default**: entries (Hermes latest price), outcomes and charts (Benchmarks 1-minute candles), closes, share images and the live ticker (Hermes stream, with polling of `/api/mids` as fallback). Hyperliquid is only used for market metadata: which perps exist, max leverage, 24h volume; markets without a Pyth feed are hidden. Set `PRICE_SOURCE=hl` and `NEXT_PUBLIC_PRICE_SOURCE=hl` to switch everything back to Hyperliquid. Displayed prices glide between ticks (`useTween`).
+- **Server** (`lib/oracle.ts`): one websocket per process, one `programSubscribe` for all ~120 feeds. `instrumentation.ts` opens it at boot. A feed that hasn't published for 60s is not priced. If the socket is down, `getMultipleAccounts` over HTTP fills in.
+- **Candles** (`lib/bars.ts`, `lib/candles.ts`): we record our own. Every tick updates a 1-minute bar in memory; changed bars are merged into Redis every 2s. 1-minute bars are kept 8 days (settlement reads these), 15-minute bars 60 days (long charts). Merges are keyed on first and last tick time, so two servers overlapping during a deploy write one correct bar. Charts start where recording started; settlement skips stretches with no data.
+- **Browser** (`lib/live.ts`): one `EventSource` to `/api/stream`, which relays the server's ticks (at most 4 a second). If it can't connect it polls `/api/mids` every 2s and retries the stream after 10s. Hidden tabs disconnect. Displayed prices glide between ticks (`useTween`).
+- **Market list**: `lib/mb-feeds.ts`, generated from MagicBlock's feed list by `node scripts/build-mb-feeds.mjs`. Stablecoins are skipped. Calls made before the switch may say `kPEPE`; that is read as PEPE x 1000.
 
 ## Card themes
 
 Each position carries its theme (`th`), chosen in the ticket and signed into the link, so the preview image, X embed and live page all render the same style: `dark` (flat black; older links that say `glass` map to it) or `paper` (cream, ASCII, papertrade-style). `NEXT_PUBLIC_CARD_THEME` sets the default for positions without one; `?theme=` on an `/og/` URL overrides for testing. Adding a theme = a CSS block scoped to `.card[data-theme="…"]` plus a branch in the OG route.
 
-Server calls to Hyperliquid (`/api/mids`, `/api/markets`, `/api/candles`) are cached and coalesced per instance (`lib/cache.ts`), so a viral card costs one upstream request per few seconds instead of one per viewer. `HL_API_URL` / `NEXT_PUBLIC_HL_WS_URL` point at your own node if you ever need one.
+`/api/mids`, `/api/markets` and `/api/candles` are cached and coalesced per instance (`lib/cache.ts`), so a viral card costs one store read per few seconds instead of one per viewer. `MAGICBLOCK_RPC_URL` / `MAGICBLOCK_WS_URL` point at another MagicBlock endpoint if needed.
 
 ## Chart
 
@@ -117,9 +118,9 @@ Server calls to Hyperliquid (`/api/mids`, `/api/markets`, `/api/candles`) are ca
 
 ## How it works
 
-- **Entry** = Hyperliquid mid price at open time, server-side. The caller never supplies it.
+- **Entry** = Pyth price at open time, server-side. The caller never supplies it.
 - **Link** = `base64url(position) + "." + HMAC-SHA256`. Change one digit and the link stops working.
-- **Outcome** is computed on view: candles since open are scanned for the first touch of TP, SL or liquidation (stop and target in the same candle → stop wins; stop beyond liquidation never fills). Then the live websocket keeps checking.
+- **Outcome** is computed on view: candles since open are scanned for the first touch of TP, SL or liquidation (stop and target in the same candle → stop wins; stop beyond liquidation never fills). Then the live stream keeps checking.
 - **PnL** = return on margin: `side × (price − entry) / entry × leverage`, floored at −100%.
 - **Liquidation** = `entry × (1 ∓ 1/leverage ± 0.5% maintenance)`. A paper estimate, not any venue's exact formula.
 
@@ -129,4 +130,3 @@ Server calls to Hyperliquid (`/api/mids`, `/api/markets`, `/api/candles`) are ca
 2. **Caller profiles and hit rate.** `/u/coon`: every call, win rate, average return. Needs the DB.
 3. **The bot.** X API mention stream → `/api/positions` → reply. Reply again when TP/SL hits (needs a worker that polls open positions).
 4. **Copy with real money.** Hyperliquid Builder Codes: a "Copy" button that opens the same position in the viewer's own wallet, with copy leverage capped below the caller's.
-5. **Markets list.** `lib/hl.ts` has 8 hard-coded tickers for the UI; the API accepts any Hyperliquid perp.

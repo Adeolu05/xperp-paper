@@ -1,7 +1,9 @@
-// GET /api/price-health -> which price source is active and whether each step works right now.
+// GET /api/price-health -> is the MagicBlock oracle connected, how fresh are the feeds, are candles being recorded.
 import { NextResponse } from "next/server";
-import { SOURCE, WANTED } from "@/lib/prices";
-import * as pyth from "@/lib/pyth";
+import { getCandles, getMids } from "@/lib/prices";
+import { oracle, fetchLatest, RPC } from "@/lib/oracle";
+import { TRADABLE } from "@/lib/magicblock";
+import { storeEnabled } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -28,9 +30,14 @@ async function solanaRpc() {
 }
 
 export async function GET() {
-  const feeds = await step(async () => (await pyth.feedMap()).size);
-  const mids = await step(() => pyth.getMids(["BTC", "ETH", "SOL", "LINK"]));
-  const candles = await step(async () => (await pyth.getCandles("BTC", Date.now() - 10 * 60_000, Date.now(), "1m")).length);
+  const o = oracle();
+  const now = Date.now();
+  const ages = TRADABLE.map((f) => ({ coin: f.coin, age: o.prices.has(f.coin) ? now - o.prices.get(f.coin)!.pub : null }));
+  const stale = ages.filter((a) => a.age == null || a.age > 60_000).map((a) => a.coin);
+  const oracleState = { rpc: new URL(RPC).host, live: o.live(), lastMessageMs: o.lastMsg ? now - o.lastMsg : null, feeds: TRADABLE.length, fresh: TRADABLE.length - stale.length, stale };
+  const http = await step(async () => (await fetchLatest(TRADABLE.slice(0, 4))).size);
+  const mids = await step(() => getMids(["BTC", "ETH", "SOL", "PEPE"]));
+  const candles = await step(async () => (await getCandles("BTC", now - 10 * 60_000, now, "1m")).length);
   const solana = await solanaRpc();
-  return NextResponse.json({ wanted: WANTED, using: SOURCE, pythKey: pyth.hasKey() ? "set" : "missing", feeds, mids, candles, solana }, { headers: { "cache-control": "no-store" } });
+  return NextResponse.json({ source: "Pyth via MagicBlock", oracle: oracleState, store: storeEnabled() ? "redis" : "memory only", http, mids, candles, solana }, { headers: { "cache-control": "no-store" } });
 }

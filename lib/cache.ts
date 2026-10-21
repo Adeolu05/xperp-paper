@@ -1,6 +1,6 @@
 // Tiny server-side TTL cache with request coalescing. One warm serverless instance
 // serves many viewers from a single upstream call instead of one call per viewer,
-// which is what keeps us under Hyperliquid's per-IP limits when a card goes viral.
+// which keeps a viral card from costing one store read per viewer.
 import "server-only";
 
 type Entry<T> = { value: T; expires: number };

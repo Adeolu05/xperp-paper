@@ -14,7 +14,7 @@ export async function fetchCandles(coin: string, start: number, interval?: strin
   return r.json();
 }
 
-import type { MarketStat } from "./hl";
+import type { MarketStat } from "./markets";
 export async function fetchMarkets(): Promise<MarketStat[]> {
   const r = await fetch("/api/markets", { cache: "no-store" });
   if (!r.ok) throw new Error("markets");

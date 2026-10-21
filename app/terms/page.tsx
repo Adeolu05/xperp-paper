@@ -21,7 +21,7 @@ export default function Terms() {
       <ul>
         <li>Not financial advice. Calls are posted by other users. A good record is not a prediction.</li>
         <li>Not a broker, exchange or custodian. xPerp never holds your funds.</li>
-        <li>Not a guarantee of accuracy. Prices come from third parties and can lag, gap or be wrong; outcomes are settled by the rules on the <Link href="/#rules">home page</Link> and are final.</li>
+        <li>Not a guarantee of accuracy. Prices come from third parties and can lag, gap or be wrong; outcomes are settled by the <Link href="/rules">rules</Link> and are final.</li>
       </ul>
 
       <h2>Verified and unverified calls</h2>

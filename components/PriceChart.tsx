@@ -129,7 +129,7 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
       hline(levels.tp, up, "TP", [4, 4]);
       hline(levels.sl, down, "SL", [4, 4]);
       hline(levels.liq, down, "LIQ", [2, 3]);
-      hline(levels.entry, fg, "ENTRY", [6, 3]);
+      hline(levels.entry, fg, "Entry", [6, 3]);
       // Levels outside the zoomed range: small pinned tags at the top/bottom edge
       let ta = 0, tb = 0;
       for (const t of pinned) {

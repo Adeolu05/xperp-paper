@@ -2,10 +2,10 @@
 // Logos live at /coins/<SYMBOL>.svg (generated at build). Coins without a logo get a
 // lettered badge in a colour derived from the symbol.
 
-export const iconPath = (coin: string) => `/coins/${coin.toUpperCase()}.svg`;
-
-/** Strip Hyperliquid's 1000x prefix: "kPEPE" → "PEPE". */
+/** Strip the 1000x prefix older calls carry: "kPEPE" → "PEPE". */
 export const baseSymbol = (coin: string) => (/^k[A-Z]/.test(coin) ? coin.slice(1) : coin).toUpperCase();
+
+export const iconPath = (coin: string) => `/coins/${baseSymbol(coin)}.svg`;
 
 /** Official brand colours for the coins people call most. */
 const BRAND: Record<string, string> = {
