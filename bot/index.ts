@@ -93,10 +93,12 @@ async function pollMentions() {
     max_results: 20,
     "tweet.fields": ["author_id", "created_at", "conversation_id", "referenced_tweets"],
     expansions: ["author_id"],
-    "user.fields": ["username"],
+    "user.fields": ["username", "created_at"],
   });
   const tweets = res.data?.data ?? [];
   const users = new Map((res.data?.includes?.users ?? []).map((u) => [u.id, u.username]));
+  // Account age, so the contest can keep brand-new accounts out.
+  const made = new Map((res.data?.includes?.users ?? []).map((u) => [u.id, u.created_at ? Date.parse(u.created_at) : NaN]));
   // Oldest first so sinceId advances in order.
   for (const t of tweets.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1))) {
     state.sinceId = t.id;
@@ -108,7 +110,7 @@ async function pollMentions() {
     if (t.text.includes(new URL(BASE).host)) { log(`skip share from @${handle}`); }
     else if (tailM && parent) await handleTail(t.id, handle, parent).catch((e) => log("tail error", t.id, e?.message ?? e));
     else if (/\bclose\b/i.test(t.text) && !/\b(long|short|buy|sell)\b/i.test(t.text)) await handleClose(t.id, handle).catch((e) => log("close error", t.id, e?.message ?? e));
-    else await handleCall(t.id, handle, t.text).catch((e) => log("handle error", t.id, e?.message ?? e));
+    else await handleCall(t.id, handle, t.text, made.get(t.author_id!)).catch((e) => log("handle error", t.id, e?.message ?? e));
     state.handled.push(t.id);
     if (state.handled.length > 500) state.handled = state.handled.slice(-500);
     save();
@@ -151,7 +153,7 @@ async function readWithAi(text: string): Promise<{ order: Order; sideFrom: "said
   return { order: { coin: r.coin, side: side === 1 ? "long" : "short", leverage: r.leverage, tp: r.tp, sl: r.sl, tpPct: r.tpPct, slPct: r.slPct }, sideFrom };
 }
 
-async function handleCall(tweetId: string | null, handle: string, text: string) {
+async function handleCall(tweetId: string | null, handle: string, text: string, acct?: number) {
   const tweetUrl = tweetId ? `https://x.com/${handle}/status/${tweetId}` : undefined;
   const read = await readWithAi(text).catch((e) => (log("AI reader error", e?.message ?? e), null));
   // Chatter or a question: no reply at all, each one costs money.
@@ -159,9 +161,9 @@ async function handleCall(tweetId: string | null, handle: string, text: string) 
   const r = await fetch(`${BASE}/api/positions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
-    body: JSON.stringify({ ...(read ? read.order : { text }), by: handle, src: "x", ref: tweetUrl, margin: 100 }),
+    body: JSON.stringify({ ...(read ? read.order : { text }), by: handle, src: "x", ref: tweetUrl, margin: 100, acct: acct && acct > 0 ? acct : undefined }),
   });
-  const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; position?: { c: string; s: 1 | -1; l: number; e: number; t: number | null; x: number | null }; liquidation?: number; tpPct?: number | null; slPct?: number | null };
+  const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; position?: { c: string; s: 1 | -1; l: number; e: number; t: number | null; x: number | null }; liquidation?: number; tpPct?: number | null; slPct?: number | null; contest?: string };
 
   let reply: string;
   if (r.status === 403) { log("BOT_SECRET rejected by the web app: it must match the web service's BOT_SECRET exactly."); }
@@ -182,6 +184,7 @@ async function handleCall(tweetId: string | null, handle: string, text: string) 
     // Optional lines, most important first; the last ones go if the reply would be over X's limit.
     const extra: string[] = [];
     if (read) extra.push("Read with AI, check the numbers. Reply \"close\" if wrong.");
+    if (j.contest) extra.push(j.contest);
     if (read?.sideFrom === "levels") extra.push(p.t ? `${side === "LONG" ? "Long" : "Short"}: your target is ${p.s === 1 ? "above" : "below"} the price.` : `${side === "LONG" ? "Long" : "Short"}: your stop is ${p.s === 1 ? "below" : "above"} the price.`);
     if (j.warnings?.length) extra.push(`⚠ ${j.warnings[0]}`);
     reply = fit(head, extra, j.url!);

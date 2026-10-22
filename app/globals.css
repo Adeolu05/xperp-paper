@@ -557,6 +557,12 @@ body:has(.themed[data-theme="paper"]) { background: #efe7d6; background-image: n
 .leaders tbody tr:nth-child(-n+3) td:first-child { color: var(--fg); }
 .pagehead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .pagehead .lede { margin: 0; }
+.contest-status { margin: 0 0 12px; }
+.contest-young { font-size: 13px; margin: 10px 0 0; }
+.contest-rules { margin-top: 12px; }
+.contest-rules ul { margin: 0; padding: 12px 14px 4px 30px; display: grid; gap: 7px; font-size: 14px; max-width: 70ch; }
+.contest-rules a { color: var(--fg); }
+.contest-paper { margin: 0; padding: 8px 14px 14px; font-size: 14px; font-weight: 600; }
 
 /* ── Landing ── */
 /* One screen of black field (mooner's): hairlines cut it into columns, the glass sign floats in the

@@ -126,3 +126,17 @@ export async function getMany(ids: string[]): Promise<Stored[]> {
   const raws = await cmd<(string | null)[]>("MGET", ...ids.map((i) => `pos:${i}`));
   return raws.filter((r): r is string => !!r).map((r) => JSON.parse(r) as Stored);
 }
+
+/** When each X account was made (ms), as the bot read it off the mention. The contest keeps fresh accounts out. */
+export async function saveAccountCreated(handle: string, ms: number): Promise<void> {
+  if (!storeEnabled() || !(ms > 0)) return;
+  await cmd("SET", `acct:${handle.toLowerCase()}`, String(Math.round(ms)));
+}
+
+export async function accountsCreated(handles: string[]): Promise<Record<string, number>> {
+  if (!storeEnabled() || handles.length === 0) return {};
+  const raws = await cmd<(string | null)[]>("MGET", ...handles.map((h) => `acct:${h.toLowerCase()}`));
+  const out: Record<string, number> = {};
+  handles.forEach((h, i) => { const n = Number(raws[i]); if (n > 0) out[h.toLowerCase()] = n; });
+  return out;
+}

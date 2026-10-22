@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import WalletChip from "./real/WalletChip";
 
-const LINKS: [string, string][] = [["/trade", "Trade"], ["/leaders", "Leaders"], ["/rules", "Rules"]];
+const LINKS: [string, string][] = [["/trade", "Trade"], ["/contest", "Contest"], ["/leaders", "Leaders"], ["/rules", "Rules"]];
 
 export default function Nav({ right }: { right?: React.ReactNode }) {
   const path = usePathname();

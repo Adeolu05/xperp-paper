@@ -5,6 +5,7 @@
 //   { coin: "BTC", side: "long", leverage: 50, margin: 100, tp: 90000, sl: 75000, by?: "coon" }
 //   tpPct / slPct in place of tp / sl: a return on margin in % ("tp 3x" = 200, "sl 50%" = -50), priced at the entry.
 //   { text: "Open 50x long on btc tp 90k sl 75k", by?: "coon", src?: "x", ref?: "<tweet url>" }
+//   acct: when the caller's X account was made (ms), sent by the bot; the contest keeps fresh accounts out.
 //   real: "<signature>" marks the call as made with real money: the signed-in user's wallet must have paid for
 //   that transaction, it must have landed in the last 10 minutes, and it must call Jupiter Perps or Jupiter YOLO.
 import { NextResponse } from "next/server";
@@ -15,7 +16,9 @@ import { cached } from "@/lib/cache";
 import { checkDraft, normalizeTheme, liqPrice, priceForReturn, fmtPct, sideName, type Position, type Side } from "@/lib/position";
 import { newNonce, signPosition } from "@/lib/token";
 import { baseUrl } from "@/lib/url";
-import { savePosition } from "@/lib/store";
+import { saveAccountCreated, savePosition } from "@/lib/store";
+import { inContest } from "@/lib/contest";
+import { contestNote } from "@/lib/contestBoard";
 import { clientIp, isBotRequest } from "@/lib/auth";
 import { allow } from "@/lib/ratelimit";
 import { realUser } from "@/lib/real";
@@ -142,6 +145,13 @@ export async function POST(req: Request) {
   const base = await baseUrl();
   const stored = await savePosition(token, position).catch(() => null);
   const ref = stored ? stored.id : token;
+  // A bot call during the contest: remember the account's age, and tell the bot where the caller stands.
+  let contest: string | undefined;
+  if (isBot && position.src === "x" && by) {
+    const acct = Number(body.acct);
+    if (acct > 0) await saveAccountCreated(by, acct).catch(() => {});
+    if (stored && inContest(position.ts)) contest = await contestNote(by, stored.id).catch(() => undefined);
+  }
   return NextResponse.json({
     id: stored?.id ?? null,
     token,
@@ -154,5 +164,6 @@ export async function POST(req: Request) {
     parsedBy,
     tpPct,
     slPct,
+    contest,
   });
 }
