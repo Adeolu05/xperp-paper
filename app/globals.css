@@ -188,8 +188,6 @@ input[type=range] { width: 100%; accent-color: var(--fg); }
 .opened strong { font-weight: 600; }
 .opened input { font-size: 12px; background: var(--bg); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.tailbanner { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 10px 12px; font-size: 13px; text-wrap: pretty; }
-.tailbanner button { background: transparent; border: 0; color: var(--muted); font-size: 16px; line-height: 1; }
 
 /* Preview column */
 .preview { display: grid; gap: 10px; position: sticky; top: 12px; }
@@ -778,6 +776,8 @@ body:has(.themed[data-theme="paper"]) { background: #efe7d6; background-image: n
 .realtail .seg.venue { max-width: 440px; }
 .realtail .seg.wallets { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .realtail .seg.wallets .rt-addr { display: block; font-weight: 500; }
+.rt-setup { margin: 0; font-size: 14px; }
+.rt-setup b { font-weight: 600; }
 .rt-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .rt-positions { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 14px; }
 .rt-sub { margin: 0; font-size: 13px; font-weight: 600; }
@@ -785,7 +785,7 @@ body:has(.themed[data-theme="paper"]) { background: #efe7d6; background-image: n
 .rt-pos .num { font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .rt-grid { grid-template-columns: 1fr 1fr; } .rt-grid > label:has(.seg) { grid-column: 1 / -1; } }
 
-/* Real money on /trade: the mode switch, the wallet box and the pay picker */
+/* The real-money ticket inside the tail box: the wallet box and the pay picker */
 .seg button[aria-pressed="true"]:not(.long):not(.short) { background: var(--raised); color: var(--fg); }
 .seg.three { grid-template-columns: repeat(3, 1fr); }
 .realbox { display: grid; gap: 12px; }

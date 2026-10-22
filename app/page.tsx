@@ -17,9 +17,10 @@ export const metadata: Metadata = {};
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function Landing({ searchParams }: Props) {
-  // Old cards linked Tail/Fade to the root. Keep those buttons working.
+  // Old cards linked Tail/Fade to the root. Tailing lives on the card page now.
   const q = await searchParams;
-  if (q.tail || q.fade) redirect(`/trade?${q.tail ? `tail=${encodeURIComponent(String(q.tail))}` : `fade=${encodeURIComponent(String(q.fade))}`}`);
+  const ref = q.tail ?? q.fade;
+  if (ref) redirect(`/p/${encodeURIComponent(String(ref))}#tail`);
 
   return (
     <main className="land">

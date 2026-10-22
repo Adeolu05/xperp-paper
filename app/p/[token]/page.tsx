@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = r.position;
   const base = await baseUrl();
   const title = `${p.by ? `@${p.by}` : "A trader"} is ${sideName(p.s)} ${p.c} ${p.l}x`;
-  const description = `Entry ${fmtPrice(p.e)}. Target ${p.t ? fmtPrice(p.t) : "none"}, stop ${p.x ? fmtPrice(p.x) : "none"}. Live PnL, tail or fade it.`;
+  const description = `Entry ${fmtPrice(p.e)}. Target ${p.t ? fmtPrice(p.t) : "none"}, stop ${p.x ? fmtPrice(p.x) : "none"}. Live PnL, and you can tail it with real money.`;
   return {
     title,
     description,
@@ -82,7 +82,7 @@ export default async function PositionPage({ params }: Props) {
         <div className="callmain">
           <PositionCard position={r.position} shareRef={token} tails={tails} settled={settled} />
           <ShareBox url={url} tweet={tweet} storeId={r.stored?.id ?? null} settled={!!settled} />
-          {r.stored && <TailReal callId={r.stored.id} coin={p.c} side={p.s} leverage={p.l} settled={!!settled} />}
+          {r.stored && <TailReal callId={r.stored.id} coin={p.c} side={p.s} leverage={p.l} tp={p.t} sl={p.x} by={p.by} settled={!!settled} />}
         </div>
         <CallRail p={p} tails={tails} data={rail} />
       </div>

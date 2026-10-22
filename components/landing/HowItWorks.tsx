@@ -88,14 +88,14 @@ export default function HowItWorks({ src }: { src: string }) {
             TP {n(tp)} (+200%) · SL {n(sl)} (-50%) · liq {n(liq)}
           </Tweet>
           <h3><span>2</span>The bot replies with the card</h3>
-          <p>Entry is the {src} price the second the bot reads your tweet, and nobody can edit it after. The card plays live inside the reply, and anyone can tail it or fade it.</p>
+          <p>Entry is the {src} price the second the bot reads your tweet, and nobody can edit it after. The card plays live inside the reply. It's a paper call until someone tails it.</p>
         </li>
         <li>
           <div className="how-full">
             {pos ? <PositionCard position={pos} draft={{ candles, price, live: true, chartHeight: 180 }} /> : <div className="how-wait" />}
           </div>
           <h3><span>3</span>Tap it for the full card</h3>
-          <p>The chart since entry, every level, tail or fade. The first {src} price to touch a level settles it (target, stop or liquidation), or it expires after seven days. The bot posts the result and the call goes on the <a href="/leaders">leaderboard</a>.</p>
+          <p>The chart since entry and every level. Tap Tail to copy the setup on Jupiter with your own money: you pick the amount, the rest is the call's. The first {src} price to touch a level settles it (target, stop or liquidation), or it expires after seven days. The bot posts the result and the call goes on the <a href="/leaders">leaderboard</a>.</p>
         </li>
       </ol>
     </section>

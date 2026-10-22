@@ -1,8 +1,7 @@
 "use client";
-// The trade page: compose a call on the left, see the exact card X will show on the right.
-// Real money (the default once Privy is set up) opens the trade on Jupiter from the user's wallet, then makes the
-// card from the landed transaction. Paper makes the card only.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+// The trade page: compose a paper call on the left, see the exact card X will show on the right.
+// Once it's open, anyone can tail it with real money (TailReal), the caller included, right under the card.
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { MarketStat } from "@/lib/markets";
 import { useLivePrices } from "@/lib/live";
 import { fetchCandles, fetchMarkets } from "@/lib/client";
@@ -11,17 +10,11 @@ import { parseCall } from "@/lib/parse";
 import PositionCard from "./PositionCard";
 import CoinIcon from "./CoinIcon";
 import CallsTable, { rememberCall } from "./CallsTable";
-import RealTicket, { type RealAction, type RealOpened } from "./real/RealTicket";
-import { realReady } from "@/lib/realflags";
-import { JUP_COINS } from "@/lib/jup/markets";
+import TailReal from "./real/TailReal";
 
 const TIMEFRAMES: [string, number][] = [["1m", 60], ["5m", 300], ["15m", 900], ["1h", 3600], ["4h", 14400], ["1d", 86400]];
 const LEV_PRESETS = [5, 10, 20, 50, 100, 250]; // plus the market's max; one row on a phone
 const MARGIN_PRESETS = [50, 100, 500, 1000];
-const REAL_MARGIN_PRESETS = [5, 10, 25, 100]; // $5 is Jupiter YOLO's smallest, $10 Jupiter Perps'
-const PERPS_FEE = 0.0006; // Jupiter Perps: 0.06% of size to open, the same to close, plus hourly borrow
-const REAL_COINS: readonly string[] = JUP_COINS;
-type Mode = "real" | "paper";
 
 
 export default function Terminal() {
@@ -37,15 +30,7 @@ export default function Terminal() {
   // Order ticket state
   const [side, setSide] = useState<Side>(1);
   const [lev, setLev] = useState(10);
-  const canReal = realReady();
-  const [mode, setModeState] = useState<Mode>(canReal ? "real" : "paper");
-  useEffect(() => { try { if (canReal && localStorage.getItem("xperp:mode") === "paper") setModeState("paper"); } catch {} }, [canReal]);
-  const real = mode === "real";
-  const [margins, setMargins] = useState<Record<Mode, string>>({ real: "10", paper: "100" });
-  const margin = margins[mode];
-  const setMargin = (v: string) => setMargins((m) => ({ ...m, [mode]: v }));
-  const [realAct, setRealAct] = useState<RealAction | null>(null);
-  const onHandle = useCallback((h: string) => setBy((b) => b || h), []);
+  const [margin, setMargin] = useState("100");
   const [tp, setTp] = useState("");
   const [sl, setSl] = useState("");
   const [by, setBy] = useState("");
@@ -57,28 +42,14 @@ export default function Terminal() {
   const previewRef = useRef<HTMLElement>(null);
   const [copied, setCopied] = useState(false);
   const [feedKey, setFeedKey] = useState(0);
-  const [tail, setTail] = useState<{ ref: string; by?: string; coin: string; fade: boolean } | null>(null);
   const [theme, setTheme] = useState<CardTheme>("dark");
   useEffect(() => { try { const t = normalizeTheme(localStorage.getItem("xperp:theme")); if (t) setTheme(t); } catch {} }, []);
   const pickTheme = (t: CardTheme) => { setTheme(t); try { localStorage.setItem("xperp:theme", t); } catch {} };
 
-  // Tail mode: /trade?tail=<ref> copies that call's setup. /trade?fade=<ref> takes the other side:
-  // opposite direction, with the caller's stop as your target and their target as your stop.
+  // From the landing page's "try it" box.
   useEffect(() => {
-    const q0 = new URLSearchParams(window.location.search);
-    const pre = q0.get("q"); // from the landing page's "try it" box
+    const pre = new URLSearchParams(window.location.search).get("q");
     if (pre) setQuick(pre.slice(0, 200));
-    const fade = q0.has("fade");
-    const ref = q0.get("tail") ?? q0.get("fade");
-    if (!ref) return;
-    fetch(`/api/positions/${encodeURIComponent(ref)}`).then((r) => r.json()).then((j) => {
-      if (!j.position) return;
-      const q = j.position;
-      setCoin(q.c); setLev(q.l);
-      if (fade) { setSide(q.s === 1 ? -1 : 1); setTp(q.x ? String(q.x) : ""); setSl(q.t ? String(q.t) : ""); }
-      else { setSide(q.s); setTp(q.t ? String(q.t) : ""); setSl(q.x ? String(q.x) : ""); }
-      setTail({ ref, by: q.by, coin: q.c, fade });
-    }).catch(() => {});
   }, []);
 
   // Market stats every 15s; mids over the shared live feed.
@@ -113,19 +84,16 @@ export default function Terminal() {
 
   const stat = markets.find((m) => m.coin === coin);
   const price = mids[coin] ?? stat?.mark ?? 0;
-  // Jupiter Perps needs more than 1.1x.
-  const steps = useMemo(() => leverageSteps(coin).filter((s) => !real || s >= 2), [coin, real]);
+  const steps = useMemo(() => leverageSteps(coin), [coin]);
   const maxLev = steps[steps.length - 1];
   // Snap a leverage the market doesn't allow (over the cap, or between Perps and YOLO) down to the nearest one it does.
-  useEffect(() => { if (lev > maxLev || (Number.isInteger(lev) && !steps.includes(lev))) setLev(steps.filter((s) => s <= lev).pop() ?? steps[0]); }, [steps, maxLev, lev]);
+  useEffect(() => { if (lev > maxLev || (Number.isInteger(lev) && !steps.includes(lev))) setLev(steps.filter((s) => s <= lev).pop() ?? 1); }, [steps, maxLev, lev]);
   const levIdx = Math.max(0, steps.findIndex((s) => s >= lev));
   const levPresets = [...LEV_PRESETS.filter((p) => p < maxLev && steps.includes(p)), maxLev];
 
   const marginNum = Number(margin) || 0;
-  const realCoin = REAL_COINS.includes(coin);
-  const noTpSl = real && isYolo({ l: lev }); // Jupiter YOLO has no target or stop
-  const draft = { coin, side, leverage: lev, margin: marginNum, tp: tp && !noTpSl ? Number(tp) : null, sl: sl && !noTpSl ? Number(sl) : null };
-  const check = useMemo(() => (price ? checkDraft(draft, price) : { errors: [], warnings: [] }), [coin, side, lev, margin, tp, sl, price, noTpSl]); // eslint-disable-line react-hooks/exhaustive-deps
+  const draft = { coin, side, leverage: lev, margin: marginNum, tp: tp ? Number(tp) : null, sl: sl ? Number(sl) : null };
+  const check = useMemo(() => (price ? checkDraft(draft, price) : { errors: [], warnings: [] }), [coin, side, lev, margin, tp, sl, price]); // eslint-disable-line react-hooks/exhaustive-deps
   const liq = price ? liqPrice({ s: side, e: price, l: lev }) : 0;
   const fake = { s: side, e: price || 1, l: lev, m: marginNum };
   const tpUsd = draft.tp && price ? pnlUsd(fake, draft.tp) : null;
@@ -171,44 +139,32 @@ export default function Terminal() {
   useEffect(() => { if (livePx && previewEntry?.coin !== coin) setPreviewEntry({ coin, e: livePx, ts: Date.now() }); }, [livePx, coin, previewEntry]);
   const previewPos: Position | null = previewEntry && previewEntry.coin === coin ? {
     v: 1, c: coin, s: side, l: lev, m: marginNum || 100, e: previewEntry.e, t: draft.tp, x: draft.sl, ts: previewEntry.ts,
-    by: by || undefined, src: "web", th: theme, n: "preview", rx: real ? "preview" : undefined, // rx only labels the draft "real"
+    by: by || undefined, src: "web", th: theme, n: "preview",
   } : null;
 
-  // Makes the card. A real one carries the landed Jupiter transaction, which the server checks against the
-  // signed-in user's wallets. Returns an error to show, or null.
-  async function createCall(real?: RealOpened): Promise<string | null> {
+  async function open() {
     setTouched(true);
-    setErr(null); setOpened(null); setCopied(false);
-    const o = real ?? { coin, side, leverage: lev, margin: marginNum, tp: draft.tp, sl: draft.sl };
+    setBusy(true); setErr(null); setOpened(null); setCopied(false);
     try {
-      const res = await fetch("/api/positions", { method: "POST", headers: { "content-type": "application/json", ...(real?.auth ? { authorization: `Bearer ${real.auth}` } : {}) },
-        body: JSON.stringify({ coin: o.coin, side: o.side === 1 ? "long" : "short", leverage: o.leverage, margin: o.margin, tp: o.tp, sl: o.sl, by: by || undefined, tail: tail?.ref, fade: tail?.fade || undefined, theme, real: real?.txid }) });
+      const res = await fetch("/api/positions", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ coin, side: side === 1 ? "long" : "short", leverage: lev, margin: marginNum, tp: tp || null, sl: sl || null, by: by || undefined, theme }) });
       const j = await res.json();
-      if (!res.ok) return j.error ?? "Something went wrong.";
+      if (!res.ok) { setErr(j.error ?? "Something went wrong."); return; }
       setOpened({ url: j.url, id: j.id, token: j.token, position: j.position });
       rememberCall({ ref: j.id ?? j.token, url: j.url, position: j.position, token: j.token });
       setFeedKey((k) => k + 1);
       // The preview becomes the real card; bring it into view (it's below the form on phones).
       requestAnimationFrame(() => previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
-      return null;
-    } catch { return "Network error. Try again."; }
-  }
-  async function open() {
-    setBusy(true);
-    const e = await createCall();
-    if (e) setErr(e);
-    setBusy(false);
+    } catch { setErr("Network error. Try again."); } finally { setBusy(false); }
   }
   async function copy(t: string) { try { await navigator.clipboard.writeText(t); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {} }
   const BOT_HANDLE = process.env.NEXT_PUBLIC_BOT_HANDLE ?? "xPerpBot";
-  const tweetText = opened ? `${sideName(opened.position.s)} ${opened.position.c} ${opened.position.l}x from ${fmtPrice(opened.position.e)}${opened.position.t ? `, target ${fmtPrice(opened.position.t)}` : ""}${opened.position.x ? `, stop ${fmtPrice(opened.position.x)}` : ""}. ${opened.position.rx ? "Real money on Jupiter" : "Paper call"} via @${BOT_HANDLE}, live PnL:` : "";
+  const tweetText = opened ? `${sideName(opened.position.s)} ${opened.position.c} ${opened.position.l}x from ${fmtPrice(opened.position.e)}${opened.position.t ? `, target ${fmtPrice(opened.position.t)}` : ""}${opened.position.x ? `, stop ${fmtPrice(opened.position.x)}` : ""}. Paper call via @${BOT_HANDLE}, live PnL:` : "";
   const tweetHref = opened ? `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}&url=${encodeURIComponent(opened.url)}` : "#";
-  const reset = useCallback(() => { setOpened(null); setErr(null); setCopied(false); setPreviewEntry(null); }, []);
-  const setMode = (m: Mode) => { setModeState(m); reset(); try { localStorage.setItem("xperp:mode", m); } catch {} };
+  const reset = () => { setOpened(null); setErr(null); setCopied(false); setPreviewEntry(null); };
 
-  const filtered = markets.filter((m) => (!real || REAL_COINS.includes(m.coin)) && m.coin.toLowerCase().includes(search.toLowerCase())).slice(0, 40);
-  const canOpen = !busy && !!price && check.errors.length === 0 && (!real || realCoin);
-  const warnings = noTpSl ? check.warnings.filter((w) => w !== "No stop loss set.") : check.warnings;
+  const filtered = markets.filter((m) => m.coin.toLowerCase().includes(search.toLowerCase())).slice(0, 40);
+  const canOpen = !busy && !!price && check.errors.length === 0;
   const sideWord = side === 1 ? "long" : "short";
   const openLabel = busy ? "Opening…" : `Open ${sideWord} ${coin} ${lev}x`;
 
@@ -221,20 +177,6 @@ export default function Terminal() {
       <div className="tgrid">
         {/* ── Compose ── */}
         <section className="compose" aria-label="Compose a call">
-          {tail && (
-            <div className="tailbanner">
-              <span>{tail.fade ? "Fading" : "Tailing"} {tail.by ? `@${tail.by}'s` : "a"} {tail.coin} call. {tail.fade ? "Opposite side, their stop is your target." : "Same setup, your margin."}</span>
-              <button type="button" onClick={() => { setTail(null); history.replaceState(null, "", "/trade"); }} aria-label={tail.fade ? "Stop fading" : "Stop tailing"}>✕</button>
-            </div>
-          )}
-
-          {canReal && (
-            <div className="seg mode" role="group" aria-label="Money">
-              <button type="button" aria-pressed={real} onClick={() => setMode("real")}>Real money</button>
-              <button type="button" aria-pressed={!real} onClick={() => setMode("paper")}>Paper</button>
-            </div>
-          )}
-
           <div className="callbox">
             <label htmlFor="quick" className="muted" style={{ fontSize: 12 }}>Type it the way you'd tweet it</label>
             <input id="quick" className="bigin" placeholder={`long ${coin} 20x tp … sl …`} value={quick} onChange={(e) => setQuick(e.target.value)} autoComplete="off" spellCheck={false} />
@@ -283,7 +225,7 @@ export default function Terminal() {
             <div className="presets">{levPresets.map((p) => <button key={p} type="button" aria-pressed={lev === p} onClick={() => setLev(p)}>{p}x</button>)}</div>
           </div>
 
-          {!noTpSl && <div className="row2">
+          <div className="row2">
             <div className="field">
               <div className="lblrow"><label htmlFor="tp">Target</label>{tpUsd != null && <span className="num up">+${tpUsd.toFixed(0)}</span>}</div>
               <input id="tp" inputMode="decimal" placeholder="price" value={tp} onChange={(e) => setTp(e.target.value)} />
@@ -294,13 +236,13 @@ export default function Terminal() {
               <input id="sl" inputMode="decimal" placeholder="price" value={sl} onChange={(e) => setSl(e.target.value)} />
               <div className="presets">{[10, 25, 50].map((p) => <button key={p} type="button" onClick={() => setSlPct(p)}>-{p}%</button>)}</div>
             </div>
-          </div>}
+          </div>
 
           <div className="row2 stack">
             <div className="field">
-              <div className="lblrow"><label htmlFor="margin">{real ? "Margin, USD" : "Margin, paper USD"}</label><span className="num muted">size ${(marginNum * lev).toLocaleString("en-US")}</span></div>
+              <div className="lblrow"><label htmlFor="margin">Margin, paper USD</label><span className="num muted">size ${(marginNum * lev).toLocaleString("en-US")}</span></div>
               <input id="margin" inputMode="decimal" value={margin} onChange={(e) => setMargin(e.target.value)} />
-              <div className="presets">{(real ? REAL_MARGIN_PRESETS : MARGIN_PRESETS).map((p) => <button key={p} type="button" aria-pressed={marginNum === p} onClick={() => setMargin(String(p))}>{p >= 1000 ? `$${p / 1000}k` : `$${p}`}</button>)}</div>
+              <div className="presets">{MARGIN_PRESETS.map((p) => <button key={p} type="button" aria-pressed={marginNum === p} onClick={() => setMargin(String(p))}>{p >= 1000 ? `$${p / 1000}k` : `$${p}`}</button>)}</div>
             </div>
             <div className="field">
               <label htmlFor="by">Your handle</label>
@@ -321,20 +263,16 @@ export default function Terminal() {
 
           <dl className="summary">
             <div><dt>Entry</dt><dd>{price ? fmtPrice(price) : "…"}</dd></div>
-            <div><dt>{real ? "Liquidation, about" : "Liquidation"}</dt><dd className="down">{liq ? fmtPrice(liq) : "…"}</dd></div>
+            <div><dt>Liquidation</dt><dd className="down">{liq ? fmtPrice(liq) : "…"}</dd></div>
             <div><dt>Risk to reward</dt><dd>{rr != null ? `1 : ${rr.toFixed(2)}` : "-"}</dd></div>
-            <div><dt>Fees</dt><dd className="muted">{!real ? "none, it's paper" : noTpSl ? "2% of a win" : `$${(marginNum * lev * PERPS_FEE).toFixed(2)} to open, same to close, plus borrow`}</dd></div>
+            <div><dt>Fees</dt><dd className="muted">none, it's paper</dd></div>
           </dl>
 
           {check.errors.map((e) => <div key={e} className="note err">{e}</div>)}
-          {real && !realCoin && <div className="note warn">Real money goes through Jupiter, which has SOL, ETH and BTC. Pick one of those, or switch to Paper.</div>}
-          {warnings.map((w) => <div key={w} className={`note${touched || tp || sl || quick ? " warn" : ""}`}>{w}</div>)}
+          {check.warnings.map((w) => <div key={w} className={`note${touched || tp || sl || quick ? " warn" : ""}`}>{w}</div>)}
           {err && <div className="note err">{err}</div>}
 
-          {real
-            ? <RealTicket coin={coin} side={side} leverage={lev} margin={marginNum} tp={draft.tp} sl={draft.sl} canOpen={canOpen}
-                tailRef={tail?.ref} opened={!!opened} onOpened={createCall} onReset={reset} onAction={setRealAct} onHandle={onHandle} />
-            : openBtn()}
+          {openBtn()}
 
         </section>
 
@@ -342,7 +280,7 @@ export default function Terminal() {
         <section className="preview" aria-label="Card preview" ref={previewRef}>
           {opened ? (
             <>
-              <div className="pvbar"><span className="pvtitle"><b>Opened at {fmtPrice(opened.position.e)}.</b> {opened.position.rx ? "Your Jupiter position is listed under the trade form, with Close." : "The link is signed, so nobody can edit the numbers."}</span></div>
+              <div className="pvbar"><span className="pvtitle"><b>Opened at {fmtPrice(opened.position.e)}.</b> The link is signed, so nobody can edit the numbers.</span></div>
               <PositionCard key={opened.id ?? opened.token} position={opened.position} shareRef={opened.id ?? opened.token} />
               <div className="opened" role="status">
                 <input readOnly value={opened.url} onFocus={(e) => e.currentTarget.select()} aria-label="Share link" />
@@ -352,6 +290,7 @@ export default function Terminal() {
                   <a className="btn ghost sm" href={opened.url}>Open the card page</a>
                 </div>
               </div>
+              {opened.id && <TailReal callId={opened.id} coin={opened.position.c} side={opened.position.s} leverage={opened.position.l} tp={opened.position.t} sl={opened.position.x} by={opened.position.by} settled={false} />}
             </>
           ) : (
             <>
@@ -378,8 +317,7 @@ export default function Terminal() {
 
       <div className="stickybar">
         <div className="sum"><b>{coin} {sideWord} {lev}x</b><span>entry {price ? fmtPrice(price) : "…"} · liq {liq ? fmtPrice(liq) : "…"}{draft.tp ? ` · target ${fmtPrice(draft.tp)}` : ""}{draft.sl ? ` · stop ${fmtPrice(draft.sl)}` : ""}</span></div>
-        {!real ? openBtn("sticky")
-          : realAct && <button type="button" className={`btn open sticky ${realAct.tone}`} disabled={realAct.disabled} onClick={realAct.run}>{realAct.label}</button>}
+        {openBtn("sticky")}
       </div>
     </div>
   );

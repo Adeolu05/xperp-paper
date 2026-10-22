@@ -133,7 +133,6 @@ export async function POST(req: Request) {
     src: body.src === "x" ? "x" : "web",
     ref: typeof body.ref === "string" && /^https:\/\/(x|twitter)\.com\/[\w]+\/status\/\d+$/.test(body.ref) ? body.ref : undefined,
     tl: typeof body.tail === "string" && body.tail.length <= 400 ? body.tail : undefined,
-    fd: body.fade && typeof body.tail === "string" ? 1 : undefined,
     th: normalizeTheme(body.theme),
     rx,
     n: newNonce(),

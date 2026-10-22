@@ -38,7 +38,7 @@ export default function CallRail({ p, tails, data }: { p: Position; tails: numbe
           )}
           {s && s.closed === 0 && s.calls > 0 && <p className="railnote">Nothing settled yet, so no record to show. {s.open} open right now.</p>}
           <div className="railrow">
-            <span className="muted">Tailed or faded</span><b>{tails}×</b>
+            <span className="muted">Tailed</span><b>{tails}×</b>
           </div>
           {p.src !== "x" && <p className="railnote">Opened on the site with a typed handle, so it isn't tied to this X account. Calls tweeted at @{BOT} are.</p>}
         </section>

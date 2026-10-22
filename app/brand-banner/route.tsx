@@ -1,7 +1,7 @@
 // Header image for @xPerpBot on X (1500x500): the call on the left, the card it turns into on the right.
 // X lays the profile photo over the bottom-left corner, so nothing sits below y 320 left of x 420.
 import { ImageResponse } from "next/og";
-import { BG, BODY, DOWN, FG, HEAD, LINE, LINE2, MUTED, SURF, UP, UP_INK, ogFonts, read } from "@/lib/og";
+import { BG, BODY, FG, HEAD, LINE, LINE2, MUTED, SURF, UP, UP_INK, ogFonts, read } from "@/lib/og";
 
 export const runtime = "nodejs";
 
@@ -57,7 +57,6 @@ export async function GET() {
           </div>
           <div style={{ display: "flex", gap: 12 }}>
             <div style={{ flex: 1, height: 48, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", background: UP, color: UP_INK, fontSize: 20, fontWeight: 600 }}>Tail long</div>
-            <div style={{ flex: 1, height: 48, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", border: `2px solid ${DOWN}`, color: DOWN, fontSize: 20, fontWeight: 600 }}>Fade short</div>
           </div>
         </div>
       </div>

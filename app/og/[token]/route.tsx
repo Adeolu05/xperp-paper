@@ -180,11 +180,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
                 <Arrow up={long} color={sdInk} size={24} /><span>{`Tail ${long ? "long" : "short"}`}</span>
               </div>
             )}
-            {closed ? null : (
-              <div style={{ flex: 1, height: 68, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 600, border: `2px solid ${long ? D_DOWN : D_UP}`, color: long ? D_DOWN : D_UP }}>
-                <span>{`Fade ${long ? "short" : "long"}`}</span>
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -299,7 +294,7 @@ function paperCard(a: {
         <div style={{ position: "absolute", right: 48, bottom: 44, display: "flex", gap: 16 }}>
           {closed
             ? <Bracket label="SEE THE CALL" color={P_INK} filled />
-            : <><Bracket label={`TAIL ${long ? "LONG" : "SHORT"}`} color={long ? P_UP : P_DOWN} filled /><Bracket label={`FADE ${long ? "SHORT" : "LONG"}`} color={long ? P_DOWN : P_UP} /></>}
+            : <><Bracket label={`TAIL ${long ? "LONG" : "SHORT"}`} color={long ? P_UP : P_DOWN} filled /></>}
         </div>
       </div>
     ),

@@ -4,7 +4,8 @@
 //  2. For each new mention: read it with the AI reader (lib/llmParse.ts) when a key is set, and POST
 //     what it read to /api/positions (src: "x"); otherwise POST the text and the web app's rules read it.
 //  3. Reply with the card link + what we understood (+ warnings), or the parse error.
-//     "tail" / "fade" (optionally "tail 5x") as a reply under a call copies it on the replier's handle.
+//     "tail" as a reply under a call answers with the card's tail link: tailing is real money, from the
+//     tailer's own wallet on the card page, so the bot opens nothing for it.
 //     "close" settles the replier's latest open call at market.
 //  4. Every OUTCOME_CHECK_SECONDS: ask the web app for open positions that came from X,
 //     and when one has closed (tp / sl / liq) reply once more in the thread.
@@ -102,10 +103,10 @@ async function pollMentions() {
     if (state.handled.includes(t.id) || t.author_id === state.botId) continue;
     const handle = users.get(t.author_id!) ?? "someone";
     // Someone sharing a card link while mentioning us isn't a new call.
-    const tailM = t.text.replace(/@\w+/g, " ").trim().match(/^(tail|fade)(?:\s+(\d+(?:\.\d+)?)\s*x)?\s*[.!]?$/i);
+    const tailM = t.text.replace(/@\w+/g, " ").trim().match(/^tail\s*[.!]?$/i);
     const parent = t.referenced_tweets?.find((r) => r.type === "replied_to" || r.type === "quoted")?.id;
     if (t.text.includes(new URL(BASE).host)) { log(`skip share from @${handle}`); }
-    else if (tailM && parent) await handleTail(t.id, handle, parent, tailM[1].toLowerCase() === "fade", tailM[2] ? Number(tailM[2]) : null).catch((e) => log("tail error", t.id, e?.message ?? e));
+    else if (tailM && parent) await handleTail(t.id, handle, parent).catch((e) => log("tail error", t.id, e?.message ?? e));
     else if (/\bclose\b/i.test(t.text) && !/\b(long|short|buy|sell)\b/i.test(t.text)) await handleClose(t.id, handle).catch((e) => log("close error", t.id, e?.message ?? e));
     else await handleCall(t.id, handle, t.text).catch((e) => log("handle error", t.id, e?.message ?? e));
     state.handled.push(t.id);
@@ -197,31 +198,20 @@ async function handleCall(tweetId: string | null, handle: string, text: string) 
   log(`call from @${handle}: ${text.slice(0, 60)} → ${j.url ?? j.error}`);
 }
 
-// Reply "tail" (or "fade", optionally "tail 5x") under a call, or under the bot's reply to it, to copy it
-// on your own handle. Fade takes the other side: their stop becomes your target and vice versa.
-async function handleTail(tweetId: string, handle: string, parentId: string, fade: boolean, lev: number | null) {
-  const feed = (await (await fetch(`${BASE}/api/feed?tweet=${parentId}`)).json()) as { items: { id: string; position: { c: string; s: 1 | -1; l: number; t: number | null; x: number | null; by?: string }; closed: unknown | null }[] };
+// Reply "tail" under a call, or under the bot's reply to it, to get the link that tails it with real money:
+// the same setup on Jupiter, from your own wallet, where you pick the amount. Jupiter has SOL, ETH and BTC,
+// from 2x to 250x on Perps and 500x up on YOLO.
+async function handleTail(tweetId: string, handle: string, parentId: string) {
+  const feed = (await (await fetch(`${BASE}/api/feed?tweet=${parentId}`)).json()) as { items: { id: string; position: { c: string; s: 1 | -1; l: number; by?: string }; closed: unknown | null }[] };
   const it = feed.items?.[0];
   if (!it) { await post(`@${handle} I can't find a call in this thread. Reply "tail" directly under a call (or under my reply to it).`, tweetId); return; }
-  if (it.closed) { await post(`@${handle} that call already settled, so there's nothing to ${fade ? "fade" : "tail"}.`, tweetId); return; }
+  if (it.closed) { await post(`@${handle} that call already settled, so there's nothing to tail.`, tweetId); return; }
   const p = it.position;
-  if (p.by && p.by.toLowerCase() === handle.toLowerCase()) { await post(`@${handle} that's your own call.`, tweetId); return; }
-  const side: 1 | -1 = fade ? (p.s === 1 ? -1 : 1) : p.s;
-  const body = { coin: p.c, side: side === 1 ? "long" : "short", leverage: lev ?? p.l, margin: 100, tp: fade ? p.x : p.t, sl: fade ? p.t : p.x, by: handle, src: "x", ref: `https://x.com/${handle}/status/${tweetId}`, tail: it.id, fade: fade || undefined };
-  const r = await fetch(`${BASE}/api/positions`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` }, body: JSON.stringify(body) });
-  const j = (await r.json()) as { url?: string; id?: string | null; error?: string; warnings?: string[]; position?: { c: string; s: 1 | -1; l: number; e: number }; liquidation?: number };
-  if (!r.ok && r.status !== 422) { log(`api ${r.status} on tail by @${handle}: ${j.error ?? ""}`); return; }
-  if (!r.ok || !j.position) { await post(`@${handle} couldn't open that: ${j.error ?? "try again"}`, tweetId); return; }
-  const who = p.by ? `@${p.by}'s` : "that";
-  const lines = [
-    `@${handle} ${fade ? "fading" : "tailing"} ${who} call: paper ${side === 1 ? "LONG" : "SHORT"} ${j.position.c} ${j.position.l}x · entry ${fmt(j.position.e)}`,
-    `TP ${body.tp ? fmt(body.tp) : "none"} · SL ${body.sl ? fmt(body.sl) : "none"} · liq ${fmt(j.liquidation ?? 0)}`,
-  ];
-  if (j.warnings?.length) lines.push(`⚠ ${j.warnings[0]}`);
-  lines.push(j.url!);
-  const replyId = await post(lines.join("\n"), tweetId);
-  if (j.id && replyId) await fetch(`${BASE}/api/positions/${j.id}`, { method: "PATCH", headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` }, body: JSON.stringify({ tweetId, replyId }) }).catch(() => {});
-  log(`${fade ? "fade" : "tail"} by @${handle} of ${it.id} → ${j.url}`);
+  const onJup = ["SOL", "ETH", "BTC"].includes(p.c) && p.l >= 2 && (p.l <= 250 || p.l >= 500);
+  if (!onJup) { await post(`@${handle} real tails run on Jupiter: SOL, ETH and BTC, 2x to 250x or 500x and up. This ${p.c} ${p.l}x call can't be tailed there.`, tweetId); return; }
+  const who = p.by ? `@${p.by}'s` : "this";
+  await post(`@${handle} tail ${who} ${p.s === 1 ? "LONG" : "SHORT"} ${p.c} ${p.l}x with real money on Jupiter, from your own wallet. Same setup, you pick the amount:\n${BASE}/p/${it.id}#tail`, tweetId);
+  log(`tail link for @${handle} of ${it.id}`);
 }
 
 // "@xPerpBot close" settles the caller's most recent open call at the current mark.

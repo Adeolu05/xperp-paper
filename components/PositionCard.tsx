@@ -19,7 +19,7 @@ export interface Draft { candles: Candle[]; price: number | null; chartHeight?: 
 
 /** `draft` turns the card into the live preview on the trade page: candles and price come from
  *  the parent, nothing is fetched, no actions. Everything else renders exactly as it will on X.
- *  `draft.live` is the landing's demo call: it reads as an open call, and Tail / Fade lead to the trade page. */
+ *  `draft.live` is the landing's demo call: it reads as an open call, and Tail leads to the trade page. */
 export default function PositionCard({ position: p, embed = false, pageUrl, shareRef, draft, tails = 0, settled }: { position: Position; embed?: boolean; pageUrl?: string; shareRef?: string; draft?: Draft; tails?: number; settled?: Outcome | null }) {
   const [price, setPrice] = useState<number | null>(null);
   const [flash, setFlash] = useState<"up" | "down" | "">("");
@@ -108,10 +108,9 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
   const preview = !!draft && !draft.live;
   const statusText = preview ? "Preview" : STATUS_LABEL[outcome.status];
   const elapsed = (closed && outcome.exitTime ? outcome.exitTime : now) - p.ts;
-  const tailHref = draft?.live ? "/trade" : `/trade?tail=${encodeURIComponent(shareRef ?? "")}`;
-  const fadeHref = draft?.live ? "/trade" : `/trade?fade=${encodeURIComponent(shareRef ?? "")}`;
+  // Tailing is real money, on the card page's tail box.
+  const tailHref = draft?.live ? "/trade" : `/p/${encodeURIComponent(shareRef ?? "")}#tail`;
   const actions = (!!shareRef || !!draft?.live) && !closed;
-  const other = sideName(p.s === 1 ? -1 : 1);
 
   // Three tones, not two: flat (|pnl| < 0.01%) and "no price yet" are graphite, not green.
   const flat = pct == null || Math.abs(pct) < 0.01;
@@ -187,8 +186,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
 
       <footer className="card-actions">
         {preview && <span className="foot-note">This is the card people see on X. Entry locks at the live price when you open.</span>}
-        {actions && <a className={`act tail ${side}`} href={tailHref} target={embed && !draft ? "_blank" : undefined} rel="noreferrer"><Arrow up={p.s === 1} /><span className="lbl">Tail {side}</span></a>}
-        {actions && <a className={`act fade ${other}`} href={fadeHref} target={embed && !draft ? "_blank" : undefined} rel="noreferrer"><span className="lbl">Fade {other}</span></a>}
+        {actions && <a className={`act tail ${side}`} href={tailHref} target={embed && !draft ? "_blank" : undefined} rel="noreferrer"><Arrow up={p.s === 1} /><span className="lbl">Tail {side} with real money</span></a>}
         {embed && pageUrl && closed && <a className="act ghost" href={pageUrl} target="_blank" rel="noreferrer"><CopyIcon /><span className="lbl">See the full card</span></a>}
         {embed && pageUrl && <a className="cardlink" href={pageUrl} target="_blank" rel="noreferrer" aria-label="Open the live card" />}
         {!embed && !draft && <span className="foot-note">{closed && outcome.exitTime ? `Settled ${new Date(outcome.exitTime).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} at ${fmtPrice(outcome.exitPrice as number)}` : `${p.rx ? "Real position on Jupiter" : "Paper position"}, ${feed === "off" ? "connecting" : "live"}`}{tails > 0 ? ` · tailed ${tails}×` : ""}{p.src !== "x" ? " · handle typed on the site, not verified" : ""}</span>}

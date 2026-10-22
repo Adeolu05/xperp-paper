@@ -2,7 +2,7 @@
 // The landing's black field; the card sits on it in the live card's colours.
 import { ImageResponse } from "next/og";
 import { SOURCE_NAME as SRC } from "@/lib/prices";
-import { BG, BODY, DOWN, FG, HEAD, LINE, LINE2, MUTED, SURF, UP, UP_INK, markSrc, ogFonts, read } from "@/lib/og";
+import { BG, BODY, FG, HEAD, LINE, LINE2, MUTED, SURF, UP, UP_INK, markSrc, ogFonts, read } from "@/lib/og";
 
 export const runtime = "nodejs";
 
@@ -65,7 +65,6 @@ export async function GET() {
             </div>
             <div style={{ display: "flex", gap: 12 }}>
               <div style={{ flex: 1, height: 52, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", background: UP, color: UP_INK, fontSize: 21, fontWeight: 600 }}>Tail long</div>
-              <div style={{ flex: 1, height: 52, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", border: `2px solid ${DOWN}`, color: DOWN, fontSize: 21, fontWeight: 600 }}>Fade short</div>
             </div>
           </div>
         </div>

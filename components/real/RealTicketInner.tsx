@@ -1,8 +1,8 @@
 "use client";
-// The real-money half of /trade. The form above it (market, side, leverage, margin, target, stop) is shared with
-// paper; this part signs the user in (X, which makes a Privy wallet, or Phantom, Solflare, Backpack), shows the
-// wallet's address and balances with Add funds, opens the trade from that wallet (Jupiter Perps up to 250x,
-// Jupiter YOLO from 500x) and lists open positions with Close. Once a trade lands, Terminal makes the call card.
+// The real-money ticket under a tail: signs the user in (X, which makes a Privy wallet, or Phantom, Solflare,
+// Backpack), shows the wallet's address and balances with Add funds, opens the trade from that wallet (Jupiter
+// Perps up to 250x, Jupiter YOLO from 500x) and lists open positions with Close. Once a trade lands, the parent
+// makes the card for it.
 import { useEffect, useRef, useState } from "react";
 import { useAddFunds, usePrivy } from "@privy-io/react-auth";
 import type { PerpsPay } from "@/lib/jup/perpsApi";
@@ -20,12 +20,13 @@ export interface RealOpened extends RealOrder { txid: string; auth: string | nul
 export interface RealTicketProps {
   coin: string; side: 1 | -1; leverage: number; margin: number; tp: number | null; sl: number | null;
   canOpen: boolean; // the form above has no errors
-  tailRef?: string; // the call this trade tails or fades, credited in the fee ledger
+  tailRef?: string; // the call this trade tails, credited in the fee ledger
+  verb?: string; // the button's first word, "Open" unless set
   opened: boolean;
-  onOpened: (o: RealOpened) => Promise<string | null>; // makes the call card for the order that was sent; an error to show, or null
+  onOpened: (o: RealOpened) => Promise<string | null>; // makes the card for the order that was sent; an error to show, or null
   onReset: () => void;
-  onAction: (a: RealAction) => void; // the sticky bar on phones runs the same action
-  onHandle: (handle: string) => void;
+  onAction?: (a: RealAction) => void; // a sticky bar on phones can run the same action
+  onHandle?: (handle: string) => void;
 }
 
 type Stage = "idle" | "build" | "swap" | "sign" | "send" | "done" | "error";
@@ -59,7 +60,7 @@ export default function RealTicketInner(p: RealTicketProps) {
 
   const handle = user?.twitter?.username;
   const { onHandle } = p;
-  useEffect(() => { if (handle) onHandle(handle); }, [handle, onHandle]);
+  useEffect(() => { if (handle) onHandle?.(handle); }, [handle, onHandle]);
 
   const yoloMode = isYolo({ l: p.leverage });
   const bal = perps.state?.balances ?? yolo.state?.balances ?? null;
@@ -141,12 +142,12 @@ export default function RealTicketInner(p: RealTicketProps) {
     : p.opened ? { label: "Open another", disabled: false, run: p.onReset, tone: "ghost" }
     : busy ? { label: STAGE_LABEL[stage] ?? "Working…", disabled: true, run: () => {}, tone: `side-${sideWord}` }
     : needFunds && !blocked ? { label: "Add funds", disabled: false, run: fund, tone: "" }
-    : { label: `Open ${sideWord} ${p.coin} ${p.leverage.toLocaleString("en-US")}x with $${p.margin.toLocaleString("en-US")}`, disabled: !p.canOpen || !bal || !!blocked, run: open, tone: `side-${sideWord}` };
+    : { label: `${p.verb ?? "Open"} ${sideWord} ${p.coin} ${p.leverage.toLocaleString("en-US")}x with $${p.margin.toLocaleString("en-US")}`, disabled: !p.canOpen || !bal || !!blocked, run: open, tone: `side-${sideWord}` };
 
   const runRef = useRef(action.run);
   runRef.current = action.run;
   const { onAction } = p;
-  useEffect(() => { onAction({ label: action.label, disabled: action.disabled, tone: action.tone, run: () => runRef.current() }); }, [action.label, action.disabled, action.tone, onAction]);
+  useEffect(() => { onAction?.({ label: action.label, disabled: action.disabled, tone: action.tone, run: () => runRef.current() }); }, [action.label, action.disabled, action.tone, onAction]);
 
   if (!ready) return <div className="realbox"><p className="muted">Loading your wallet…</p></div>;
 
