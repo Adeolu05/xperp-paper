@@ -784,3 +784,14 @@ body:has(.themed[data-theme="paper"]) { background: #efe7d6; background-image: n
 .rt-pos { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; font-size: 13px; }
 .rt-pos .num { font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .rt-grid { grid-template-columns: 1fr 1fr; } .rt-grid > label:has(.seg) { grid-column: 1 / -1; } }
+
+/* Real money on /trade: the mode switch, the wallet box and the pay picker */
+.seg button[aria-pressed="true"]:not(.long):not(.short) { background: var(--raised); color: var(--fg); }
+.seg.three { grid-template-columns: repeat(3, 1fr); }
+.realbox { display: grid; gap: 12px; }
+.realbox .fine { margin: 0; }
+.rt-wallet { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.rt-wline { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; font-size: 13px; }
+.rt-wline .num { font-variant-numeric: tabular-nums; }
+.realbox .rt-row { gap: 8px; }
+.realbox .note .wm-addr { display: block; margin-top: 8px; }

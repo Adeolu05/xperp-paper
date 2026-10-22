@@ -26,6 +26,7 @@ export interface Position {
   tl?: string; // id/token of the position this one tails (copy-trade)
   fd?: 1; // set when this position fades (takes the other side of) `tl`
   th?: CardTheme; // card theme chosen by the caller
+  rx?: string; // signature of the real open on Jupiter this call was made with, checked on-chain before signing
   n: string; // nonce, makes every link unique
 }
 

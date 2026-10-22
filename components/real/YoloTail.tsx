@@ -5,16 +5,17 @@
 // Jupiter Ultra first, which is a second signature. YOLO has no stop or target, so open positions are listed
 // here with a Close button.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSignTransaction, type ConnectedStandardSolanaWallet } from "@privy-io/react-auth/solana";
+import type { ConnectedStandardSolanaWallet } from "@privy-io/react-auth/solana";
 import type { House, YoloPosition } from "@/lib/jup/yolo";
 import { JUPUSD_MINT, SOL_MINT, USDC_MINT } from "@/lib/jup/markets";
 import { fmtPrice, fmtUsd, liqPrice, pnlUsd, YOLO_MAX, YOLO_MIN } from "@/lib/position";
+import { api, errText, useSigner, type Auth, type Sign } from "./client";
 
 export interface YoloState { house: House; positions: YoloPosition[]; queuedUsd: number; balances: { sol: number; usdc: number; jupusd: number } }
-type Pay = "JupUSD" | "USDC" | "SOL";
-type Stage = "idle" | "swap" | "sign" | "send" | "done" | "error";
-type Auth = () => Promise<string | null>;
-type Sign = (txBase64: string) => Promise<string>;
+export type YoloPay = "JupUSD" | "USDC" | "SOL";
+type Pay = YoloPay;
+export type YoloStage = "idle" | "swap" | "sign" | "send" | "done" | "error";
+type Stage = YoloStage;
 interface Executed { status: "Processing" | "Completed" | "Failed"; txid: string; error: string | null; sizeUsd: number | null }
 
 const ULTRA = "https://lite-api.jup.ag/ultra/v1";
@@ -23,23 +24,6 @@ const CLOSE_AFTER_MS = 15_000; // Jupiter: a YOLO position can't be closed in it
 const OPEN_SOL = 0.0015; // an open uses 0.00127 SOL in fees and account rent
 const SOL_RESERVE = 0.01; // kept in the wallet when paying with SOL
 const SWAP_PAD = 1.01; // swap 1% over the shortfall to cover price impact
-
-const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-const toB64 = (b: Uint8Array) => { let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
-const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
-
-async function api<T>(auth: Auth, path: string, body?: unknown): Promise<T> {
-  const token = await auth();
-  const r = await fetch(path, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    cache: "no-store",
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error ?? "Request failed.");
-  return j as T;
-}
 
 /** Build on our server, sign here, send through our server to Jupiter. */
 async function trade(auth: Auth, sign: Sign, build: Record<string, unknown>, extra: Record<string, unknown>, onSigned: () => void): Promise<Executed> {
@@ -59,9 +43,43 @@ async function swapToJupusd(sign: Sign, taker: string, from: "USDC" | "SOL", amo
   if (x?.status !== "Success") throw new Error(`The swap to JupUSD failed${x?.error ? `: ${x.error}` : "."}`);
 }
 
-function useSigner(wallet: ConnectedStandardSolanaWallet): Sign {
-  const { signTransaction } = useSignTransaction();
-  return async (b64) => toB64((await signTransaction({ transaction: fromB64(b64), wallet, chain: "solana:mainnet" })).signedTransaction);
+type Balances = YoloState["balances"];
+
+/** The pay token to suggest: JupUSD when the wallet holds the margin, else USDC to swap from, else SOL. */
+export function yoloPay(bal: Balances | undefined, margin: number): YoloPay {
+  const short = bal ? Math.max(0, margin - bal.jupusd) : 0;
+  return !bal || short === 0 ? "JupUSD" : bal.usdc >= short * SWAP_PAD ? "USDC" : "SOL";
+}
+
+export interface YoloOpenArgs {
+  auth: Auth; sign: Sign; wallet: string; bal: Balances; coin: string; side: 1 | -1; leverage: number; margin: number;
+  pay: YoloPay; solPrice: number | null; callId?: string; onStage: (s: YoloStage) => void;
+}
+
+/** Swap to JupUSD if the wallet is short, then open. Throws a message for the user when something is missing. */
+export async function openYolo(a: YoloOpenArgs): Promise<Executed> {
+  const { bal, margin, pay } = a;
+  const short = Math.max(0, margin - bal.jupusd);
+  if (bal.sol < OPEN_SOL) throw new Error(`Add some SOL for fees first: an open uses about ${OPEN_SOL} SOL.`);
+  if (short > 0) {
+    if (pay === "JupUSD") throw new Error(`Your wallet has ${bal.jupusd.toFixed(2)} JupUSD. Pay with USDC or SOL to swap the rest.`);
+    let amount: bigint;
+    if (pay === "USDC") {
+      if (bal.usdc < short * SWAP_PAD) throw new Error(`Not enough USDC: ${(short * SWAP_PAD).toFixed(2)} needed, ${bal.usdc.toFixed(2)} in the wallet.`);
+      amount = BigInt(Math.ceil(short * SWAP_PAD * 1e6));
+    } else {
+      if (!a.solPrice) throw new Error("No SOL price yet.");
+      const sol = (short * SWAP_PAD) / a.solPrice;
+      if (bal.sol - sol < SOL_RESERVE) throw new Error(`Not enough SOL: ${(sol + SOL_RESERVE).toFixed(4)} needed (${SOL_RESERVE} stays for fees), ${bal.sol.toFixed(4)} in the wallet.`);
+      amount = BigInt(Math.ceil(sol * 1e9));
+    }
+    a.onStage("swap");
+    await swapToJupusd(a.sign, a.wallet, pay, amount);
+  }
+  a.onStage("sign");
+  const r = await trade(a.auth, a.sign, { wallet: a.wallet, action: "open", coin: a.coin, side: a.side, leverage: a.leverage, margin }, a.callId ? { callId: a.callId } : {}, () => a.onStage("send"));
+  if (r.status === "Failed") throw new Error(`Jupiter didn't fill it: ${r.error ?? "failed"}.`);
+  return r;
 }
 
 /** The wallet's YOLO state, read every 10 seconds and after each trade. */
@@ -106,7 +124,7 @@ export function YoloOpen({ callId, coin, side, callLev, sideControl, wallet, aut
 
   const bal = state?.balances;
   const short = bal ? Math.max(0, margin - bal.jupusd) : 0;
-  const pay: Pay = payPick ?? (!bal || short === 0 ? "JupUSD" : bal.usdc >= short * SWAP_PAD ? "USDC" : "SOL");
+  const pay: Pay = payPick ?? yoloPay(bal, margin);
   const size = margin * lev;
   const bust = price ? liqPrice({ s: side, e: price, l: lev }) : null;
   const minMargin = state?.house.minMarginUsd ?? 5;
@@ -120,26 +138,8 @@ export function YoloOpen({ callId, coin, side, callLev, sideControl, wallet, aut
     if (!bal || !price) return;
     try {
       setMsg(""); setSig("");
-      if (bal.sol < OPEN_SOL) throw new Error(`Add some SOL for fees first: an open uses about ${OPEN_SOL} SOL.`);
-      if (short > 0) {
-        if (pay === "JupUSD") throw new Error(`Your wallet has ${bal.jupusd.toFixed(2)} JupUSD. Pay with USDC or SOL to swap the rest.`);
-        let amount: bigint;
-        if (pay === "USDC") {
-          if (bal.usdc < short * SWAP_PAD) throw new Error(`Not enough USDC: ${(short * SWAP_PAD).toFixed(2)} needed, ${bal.usdc.toFixed(2)} in the wallet.`);
-          amount = BigInt(Math.ceil(short * SWAP_PAD * 1e6));
-        } else {
-          if (!solPrice) throw new Error("No SOL price yet.");
-          const sol = (short * SWAP_PAD) / solPrice;
-          if (bal.sol - sol < SOL_RESERVE) throw new Error(`Not enough SOL: ${(sol + SOL_RESERVE).toFixed(4)} needed (${SOL_RESERVE} stays for fees), ${bal.sol.toFixed(4)} in the wallet.`);
-          amount = BigInt(Math.ceil(sol * 1e9));
-        }
-        setStage("swap");
-        await swapToJupusd(sign, wallet.address, pay, amount);
-      }
-      setStage("sign");
-      const r = await trade(auth, sign, { wallet: wallet.address, action: "open", coin, side, leverage: lev, margin }, { callId }, () => setStage("send"));
+      const r = await openYolo({ auth, sign, wallet: wallet.address, bal, coin, side, leverage: lev, margin, pay, solPrice, callId, onStage: setStage });
       setSig(r.txid);
-      if (r.status === "Failed") throw new Error(`Jupiter didn't fill it: ${r.error ?? "failed"}.`);
       setStage("done");
       setMsg(r.status === "Completed"
         ? `Open: ${coin} ${side === 1 ? "long" : "short"} ${lev.toLocaleString()}x, size $${(r.sizeUsd ?? size).toLocaleString()}. You can close it 15 seconds after the open, below.`

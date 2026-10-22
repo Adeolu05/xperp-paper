@@ -41,3 +41,21 @@ export function readPosition(token: string): { position: Position; verified: boo
 export function newNonce(): string {
   return crypto.randomBytes(5).toString("base64url");
 }
+
+/** Sign a small JSON value with the same key and format, for a server round trip the browser can't edit. */
+export function signData(v: unknown): string {
+  const body = Buffer.from(JSON.stringify(v)).toString("base64url");
+  return `${body}.${mac(body)}`;
+}
+
+export function readData<T>(token: string): T | null {
+  const [body, sig] = token.split(".");
+  if (!body || !sig) return null;
+  const expected = mac(body);
+  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  try {
+    return JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as T;
+  } catch {
+    return null;
+  }
+}

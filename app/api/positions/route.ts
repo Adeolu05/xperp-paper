@@ -5,7 +5,10 @@
 //   { coin: "BTC", side: "long", leverage: 50, margin: 100, tp: 90000, sl: 75000, by?: "coon" }
 //   tpPct / slPct in place of tp / sl: a return on margin in % ("tp 3x" = 200, "sl 50%" = -50), priced at the entry.
 //   { text: "Open 50x long on btc tp 90k sl 75k", by?: "coon", src?: "x", ref?: "<tweet url>" }
+//   real: "<signature>" marks the call as made with real money: the signed-in user's wallet must have paid for
+//   that transaction, it must have landed in the last 10 minutes, and it must call Jupiter Perps or Jupiter YOLO.
 import { NextResponse } from "next/server";
+import type { PublicKey } from "@solana/web3.js";
 import { getMarketStats, getMids, SOURCE_NAME } from "@/lib/prices";
 import { parseCall } from "@/lib/parse";
 import { cached } from "@/lib/cache";
@@ -15,6 +18,10 @@ import { baseUrl } from "@/lib/url";
 import { savePosition } from "@/lib/store";
 import { clientIp, isBotRequest } from "@/lib/auth";
 import { allow } from "@/lib/ratelimit";
+import { realUser } from "@/lib/real";
+import { solana } from "@/lib/solana";
+import { PERPS_PROGRAM_ID } from "@/lib/jup/perpsApi";
+import { YOLO_PROGRAM_ID } from "@/lib/jup/yolo";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +30,27 @@ const num = (v: unknown): number | null => {
   const n = Number(v);
   return Number.isFinite(n) ? n : NaN;
 };
+
+/** Why `sig` can't back a real call for this request, or null when it can. */
+async function checkRealOpen(req: Request, sig: string): Promise<string | null> {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(sig)) return "That isn't a transaction signature.";
+  const me = await realUser(req);
+  if (!me) return "Sign in to post a real call.";
+  const conn = solana();
+  let tx = null;
+  for (let i = 0; i < 5 && !tx; i++) {
+    tx = await conn.getTransaction(sig, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }).catch(() => null);
+    if (!tx) await new Promise((r) => setTimeout(r, 1500));
+  }
+  if (!tx) return "That transaction hasn't landed yet.";
+  if (tx.meta?.err) return "That transaction failed on-chain.";
+  if (!tx.blockTime || Date.now() / 1000 - tx.blockTime > 600) return "That transaction is more than 10 minutes old.";
+  const keys = tx.transaction.message.getAccountKeys({ accountKeysFromLookups: tx.meta?.loadedAddresses }).staticAccountKeys.map((k: PublicKey) => k.toBase58());
+  if (!me.wallets.includes(keys[0])) return "That transaction wasn't paid by your wallet.";
+  const programs = new Set(tx.transaction.message.compiledInstructions.map((ix) => keys[ix.programIdIndex]));
+  if (!programs.has(PERPS_PROGRAM_ID) && !programs.has(YOLO_PROGRAM_ID)) return "That isn't a Jupiter trade.";
+  return null;
+}
 
 export async function POST(req: Request) {
   let body: Record<string, unknown>;
@@ -83,6 +111,13 @@ export async function POST(req: Request) {
 
   if (body.src === "x" && !isBot) return NextResponse.json({ error: "src=x is reserved for the bot." }, { status: 403 });
 
+  let rx: string | undefined;
+  if (typeof body.real === "string") {
+    const why = await checkRealOpen(req, body.real);
+    if (why) return NextResponse.json({ error: why }, { status: 422 });
+    rx = body.real;
+  }
+
   const by = typeof body.by === "string" ? body.by.replace(/[^\w]/g, "").slice(0, 32) || undefined : undefined;
   const position: Position = {
     v: 1,
@@ -100,6 +135,7 @@ export async function POST(req: Request) {
     tl: typeof body.tail === "string" && body.tail.length <= 400 ? body.tail : undefined,
     fd: body.fade && typeof body.tail === "string" ? 1 : undefined,
     th: normalizeTheme(body.theme),
+    rx,
     n: newNonce(),
   };
 

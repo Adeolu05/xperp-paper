@@ -152,7 +152,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
           {pct != null && !flat && <Arrow up={win} />}
         </div>
         <span className="sub">
-          {usd == null ? "waiting for price" : `${fmtUsd(usd)} on $${p.m.toLocaleString("en-US")} paper`}
+          {usd == null ? "waiting for price" : `${fmtUsd(usd)} on $${p.m.toLocaleString("en-US")} ${p.rx ? "real" : "paper"}`}
           {!closed && price != null && <> · mark <b className={`mark ${flash ? `flash-${flash}` : ""}`}>{fmtPrice(price)}</b></>}
           {closed && <> · exit {fmtPrice(outcome.exitPrice as number)}</>}
         </span>
@@ -191,7 +191,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         {actions && <a className={`act fade ${other}`} href={fadeHref} target={embed && !draft ? "_blank" : undefined} rel="noreferrer"><span className="lbl">Fade {other}</span></a>}
         {embed && pageUrl && closed && <a className="act ghost" href={pageUrl} target="_blank" rel="noreferrer"><CopyIcon /><span className="lbl">See the full card</span></a>}
         {embed && pageUrl && <a className="cardlink" href={pageUrl} target="_blank" rel="noreferrer" aria-label="Open the live card" />}
-        {!embed && !draft && <span className="foot-note">{closed && outcome.exitTime ? `Settled ${new Date(outcome.exitTime).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} at ${fmtPrice(outcome.exitPrice as number)}` : `Paper position, ${feed === "off" ? "connecting" : "live"}`}{tails > 0 ? ` · tailed ${tails}×` : ""}{p.src !== "x" ? " · handle typed on the site, not verified" : ""}</span>}
+        {!embed && !draft && <span className="foot-note">{closed && outcome.exitTime ? `Settled ${new Date(outcome.exitTime).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} at ${fmtPrice(outcome.exitPrice as number)}` : `${p.rx ? "Real position on Jupiter" : "Paper position"}, ${feed === "off" ? "connecting" : "live"}`}{tails > 0 ? ` · tailed ${tails}×` : ""}{p.src !== "x" ? " · handle typed on the site, not verified" : ""}</span>}
       </footer>
     </article>
   );
