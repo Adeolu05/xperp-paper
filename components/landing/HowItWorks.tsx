@@ -14,7 +14,7 @@ import { liqPrice, priceForReturn, type Candle, type Position } from "@/lib/posi
 const PositionCard = dynamic(() => import("../PositionCard"), { ssr: false, loading: () => <div className="how-wait" /> });
 
 const BOT = process.env.NEXT_PUBLIC_BOT_HANDLE ?? "xPerpBot";
-const HOST = (process.env.NEXT_PUBLIC_BASE_URL ?? "https://xperp.up.railway.app").replace(/^https?:\/\//, "").replace(/\/$/, "");
+const HOST = (process.env.NEXT_PUBLIC_BASE_URL ?? "https://xperp.app").replace(/^https?:\/\//, "").replace(/\/$/, "");
 const COIN = "SOL";
 const LEV = 20;
 const BACK = 30;

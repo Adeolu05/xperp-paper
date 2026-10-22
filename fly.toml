@@ -9,7 +9,7 @@ primary_region = "iad" # MagicBlock's oracle is us.magicblock.app
   dockerfile = "Dockerfile"
 
 [build.args]
-  NEXT_PUBLIC_BASE_URL = "https://xperp.fly.dev"
+  NEXT_PUBLIC_BASE_URL = "https://xperp.app"
   NEXT_PUBLIC_BOT_HANDLE = "xPerpBot"
   NEXT_PUBLIC_REAL_TAIL = "1"
 

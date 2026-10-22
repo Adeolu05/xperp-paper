@@ -9,7 +9,7 @@ primary_region = "iad"
 
 [env]
   STATE_DIR = "/data"
-  XPERP_BASE_URL = "https://xperp.fly.dev"
+  XPERP_BASE_URL = "https://xperp.app"
   DRY_RUN = "0"
   POLL_SECONDS = "3"
   OUTCOME_CHECK_SECONDS = "5"

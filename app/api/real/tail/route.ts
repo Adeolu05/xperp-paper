@@ -4,14 +4,14 @@
 // position request signed by one of this user's wallets, read the size out of the instruction data,
 // and record a fill in the ledger (fee 0 for the alpha). Nothing here can move money.
 import { NextResponse } from "next/server";
-import { Connection, PublicKey } from "@solana/web3.js";
+import { PublicKey } from "@solana/web3.js";
 import { realUser } from "@/lib/real";
+import { solana } from "@/lib/solana";
 import { resolveRef } from "@/lib/resolve";
 import { recordFill } from "@/lib/ledger";
 import { decodeIncrease, PERPS_PROGRAM_ID } from "@/lib/jup/perps";
 
 export const dynamic = "force-dynamic";
-const RPC = process.env.SOLANA_RPC_URL || process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
 
 export async function POST(req: Request) {
   const me = await realUser(req);
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   if (!call?.stored) return NextResponse.json({ error: "Unknown call." }, { status: 404 });
 
   // Confirmed on-chain? Give a fresh transaction a few seconds to land.
-  const conn = new Connection(RPC, "confirmed");
+  const conn = solana();
   let tx = null;
   for (let i = 0; i < 6 && !tx; i++) {
     tx = await conn.getTransaction(body.sig, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }).catch(() => null);

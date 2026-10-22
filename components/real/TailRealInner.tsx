@@ -20,6 +20,7 @@ interface Props { callId: string; coin: string; side: 1 | -1; leverage: number }
 type Pay = "SOL" | "USDC";
 type Stage = "idle" | "quote" | "sign" | "record" | "done" | "error";
 type Venue = "perps" | "yolo";
+const MIN_SOL = 0.005; // kept in the wallet for fees and the request account's rent
 
 export default function TailRealInner({ callId, coin, side: callSide, leverage: callLev }: Props) {
   const market = jupMarketFor(coin);
@@ -59,6 +60,12 @@ export default function TailRealInner({ callId, coin, side: callSide, leverage: 
     if (!wallet || !price || !preview || !market) return;
     try {
       setMsg(""); setSig("");
+      const bal = yolo.state?.balances;
+      if (bal) {
+        if (bal.sol < MIN_SOL) throw new Error(`Add some SOL for network fees first: keep at least ${MIN_SOL} SOL in the wallet.`);
+        if (pay === "USDC" && bal.usdc < marginUsd) throw new Error(`Not enough USDC: $${marginUsd} margin, ${bal.usdc.toFixed(2)} USDC in the wallet. Add funds from the wallet menu at the top.`);
+        if (pay === "SOL" && solPrice && (bal.sol - MIN_SOL) * solPrice < marginUsd) throw new Error(`Not enough SOL: $${marginUsd} margin plus ${MIN_SOL} SOL for fees, ${bal.sol.toFixed(4)} SOL in the wallet.`);
+      }
       const owner = new PublicKey(wallet.address);
       const needsSwap = !(side === 1 && pay === coin) && !(side === -1 && pay === "USDC");
       let minOut: bigint | null = null;

@@ -4,11 +4,11 @@
 import { NextResponse } from "next/server";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { realUser } from "@/lib/real";
+import { solana } from "@/lib/solana";
 import { house, ownerState, YoloApiError, yoloErrorText } from "@/lib/jup/yolo";
 import { JUPUSD_MINT, USDC_MINT } from "@/lib/jup/markets";
 
 export const dynamic = "force-dynamic";
-const RPC = process.env.SOLANA_RPC_URL || process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
 
 async function tokenBalance(conn: Connection, owner: PublicKey, mint: string): Promise<number> {
   const r = await conn.getParsedTokenAccountsByOwner(owner, { mint: new PublicKey(mint) });
@@ -22,7 +22,7 @@ export async function GET(req: Request) {
   if (!me.wallets.includes(wallet)) return NextResponse.json({ error: "That wallet isn't linked to your account." }, { status: 403 });
 
   const owner = new PublicKey(wallet);
-  const conn = new Connection(RPC, "confirmed");
+  const conn = solana();
   try {
     const [h, o, lamports, usdc, jupusd] = await Promise.all([
       house(), ownerState(wallet), conn.getBalance(owner), tokenBalance(conn, owner, USDC_MINT), tokenBalance(conn, owner, JUPUSD_MINT),

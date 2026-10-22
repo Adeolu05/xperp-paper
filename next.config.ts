@@ -8,6 +8,15 @@ const nextConfig: NextConfig = {
   // this adds Telegram, iMessage, Signal and generic preview bots.
   htmlLimitedBots:
     /[\w-]+-Google|Google-[\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight|TelegramBot|Signal|Mastodon|Bluesky|Embedly|Iframely|curl/i,
+  // xperp.app is the one address: www and the Fly hostname send people there, path and query kept.
+  async redirects() {
+    return ["www.xperp.app", "xperp.fly.dev"].map((host) => ({
+      source: "/:path*",
+      has: [{ type: "host" as const, value: host }],
+      destination: "https://xperp.app/:path*",
+      permanent: true,
+    }));
+  },
   async headers() {
     return [
       {

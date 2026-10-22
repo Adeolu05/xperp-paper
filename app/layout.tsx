@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { SOURCE_NAME as SRC } from "@/lib/prices";
 
-const SITE = (process.env.NEXT_PUBLIC_BASE_URL ?? "https://xperp.up.railway.app").replace(/\/$/, "");
+const SITE = (process.env.NEXT_PUBLIC_BASE_URL ?? "https://xperp.app").replace(/\/$/, "");
 const TITLE = "xPerp: trading calls with receipts";
 const DESC = `Tweet a long or short at @xPerpBot. It opens the call at the live ${SRC} price and replies with a card that stays live inside X, with PnL, target, stop and a Tail button.`;
 

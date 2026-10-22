@@ -99,6 +99,16 @@ h2 { font-family: var(--font-head); font-weight: 700; font-size: 18px; letter-sp
 .btn.ghost:hover { border-color: var(--fg); filter: none; }
 .btn.sm { padding: 9px 13px; font-size: 13px; }
 .btn.wallet b { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.wmenu-wrap { position: relative; }
+.wmenu { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: min(340px, calc(100vw - 32px)); display: grid; gap: 12px; padding: 14px; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-md); font-size: 13px; }
+.wmenu .fine { margin: 0; }
+.wm-sec { display: grid; gap: 8px; justify-items: start; }
+.wm-addr { font-family: var(--mono); font-size: 12px; word-break: break-all; padding: 8px 10px; border-radius: var(--r-sm); background: var(--bg); border: 1px solid var(--line); width: 100%; }
+.wm-bal { margin: 0; display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.wm-bal div { display: flex; justify-content: space-between; }
+.wm-bal dt { color: var(--muted); }
+.wm-bal dd { margin: 0; font-weight: 600; }
+.wm-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn.side-long { background: var(--up); color: var(--up-ink); }
 .btn.side-short { background: var(--down); color: var(--down-ink); }
 

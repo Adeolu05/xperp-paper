@@ -41,7 +41,7 @@ class Oracle {
     const every = (ms: number, fn: () => void) => setInterval(fn, ms).unref?.();
     every(FLUSH_MS, () => void this.flush());
     every(EMIT_MS, () => this.emit());
-    every(5_000, () => { if (this.ws && Date.now() - this.lastMsg > QUIET_MS) this.ws.close(); });
+    every(5_000, () => { if (this.ws && Date.now() - this.lastMsg > QUIET_MS) this.drop(); });
     every(60_000, () => this.book.prune(Date.now()));
   }
 
@@ -73,8 +73,18 @@ class Oracle {
       const d = decodeAccount(Buffer.from(v.account.data[0], "base64"), feed.expo);
       if (d) this.set(feed.coin, d.price, d.pub);
     };
-    ws.onclose = () => { this.connected = false; if (this.ws === ws) { this.ws = null; this.retry(); } };
-    ws.onerror = () => { try { ws.close(); } catch {} };
+    ws.onclose = () => { if (this.ws === ws) this.drop(); };
+    ws.onerror = () => { if (this.ws === ws) this.drop(); };
+  }
+
+  /** Leave the current socket and reconnect now. On a dead connection close() sends its frame and then
+   *  waits for an answer that never comes, so onclose may never fire; nothing here waits for it. */
+  private drop() {
+    const ws = this.ws;
+    this.ws = null;
+    this.connected = false;
+    if (ws) { ws.onmessage = null; try { ws.close(); } catch {} }
+    this.retry();
   }
 
   private retry() {
