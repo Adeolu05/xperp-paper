@@ -1,33 +1,28 @@
 "use client";
 // "Tail for real": open a Jupiter Perps or Jupiter YOLO position that mirrors (or fades) this paper call,
 // signed by the user's own wallet: the Privy wallet made at X sign-in, or a linked extension (Phantom, Solflare,
-// Backpack). Alpha: no xPerp fee instruction yet. Every number is shown before signing, and the real fill is
-// reported back to the ledger afterwards. YOLO lives in YoloTail.tsx.
-import { useEffect, useMemo, useState } from "react";
+// Backpack). Alpha: no xPerp fee instruction yet. Every number is shown before signing, and the server records the
+// real fill against this call once it lands. Perps lives in PerpsTail.tsx, YOLO in YoloTail.tsx.
+import { useMemo, useState } from "react";
 import { usePrivy } from "@privy-io/react-auth";
-import { useSignAndSendTransaction } from "@privy-io/react-auth/solana";
-import { Connection, PublicKey } from "@solana/web3.js";
-import { encode as b58encode } from "@/lib/b58";
-import { buildOpenPosition, compile, jupMarketFor, STABLES } from "@/lib/jup/perps";
-import { SOLANA_RPC } from "@/lib/realflags";
+import type { PerpsPay } from "@/lib/jup/perpsApi";
 import { useLivePrices } from "@/lib/live";
 import { fmtPrice, liqPrice, YOLO_MIN } from "@/lib/position";
 import { JUP_COINS } from "@/lib/jup/markets";
+import { errText, useSigner } from "./client";
+import { openPerps, PERPS_MIN_MARGIN, PERPS_OPEN_FEE, PerpsPositions, perpsPay, usePerps, type PerpsStage } from "./PerpsTail";
 import { useYolo, YoloOpen, YoloPositions } from "./YoloTail";
 import { shortAddr, useLinkedWallets } from "./wallets";
 
 interface Props { callId: string; coin: string; side: 1 | -1; leverage: number }
-type Pay = "SOL" | "USDC";
-type Stage = "idle" | "quote" | "sign" | "record" | "done" | "error";
 type Venue = "perps" | "yolo";
-const MIN_SOL = 0.005; // kept in the wallet for fees and the request account's rent
+const PERPS_MAX = 250; // Jupiter Perps: more than 1.1x, up to 250x
+const STAGE_LABEL: Partial<Record<PerpsStage, string>> = { build: "Getting Jupiter's quote…", sign: "Sign in your wallet…", send: "Sending to Jupiter…" };
 
 export default function TailRealInner({ callId, coin, side: callSide, leverage: callLev }: Props) {
-  const market = jupMarketFor(coin);
   const { ready, authenticated, login, linkWallet, connectWallet, getAccessToken } = usePrivy();
   const { usable, offline } = useLinkedWallets();
   const [picked, setPicked] = useState<string | null>(null);
-  const { signAndSendTransaction } = useSignAndSendTransaction();
   const { prices } = useLivePrices([...JUP_COINS]);
   const price = prices[coin] ?? null;
   const solPrice = prices.SOL ?? null;
@@ -35,16 +30,13 @@ export default function TailRealInner({ callId, coin, side: callSide, leverage: 
   const [venue, setVenue] = useState<Venue>(callLev >= YOLO_MIN ? "yolo" : "perps");
   const [fade, setFade] = useState(false);
   const [marginUsd, setMarginUsd] = useState(20);
-  const [lev, setLev] = useState(Math.min(callLev, market?.maxLeverage ?? 100));
-  const [pay, setPay] = useState<Pay>("USDC");
-  const [stage, setStage] = useState<Stage>("idle");
+  const [lev, setLev] = useState(Math.max(2, Math.min(callLev, PERPS_MAX)));
+  const [payPick, setPay] = useState<PerpsPay | null>(null);
+  const [stage, setStage] = useState<PerpsStage>("idle");
   const [msg, setMsg] = useState<string>("");
   const [sig, setSig] = useState<string>("");
   const side: 1 | -1 = fade ? (callSide === 1 ? -1 : 1) : callSide;
   const sizeUsd = Math.round(marginUsd * lev * 100) / 100;
-
-  // Longs on SOL can be paid in SOL with no swap; everything else is simplest from USDC.
-  useEffect(() => { if (side === 1 && coin === "SOL") setPay("SOL"); else setPay("USDC"); }, [side, coin]);
 
   const preview = useMemo(() => {
     if (!price) return null;
@@ -54,59 +46,33 @@ export default function TailRealInner({ callId, coin, side: callSide, leverage: 
   const wallet = (usable.find((u) => u.wallet.address === picked) ?? usable[0])?.wallet;
   const hasExtension = usable.some((u) => !u.embedded) || offline.length > 0;
   const yolo = useYolo(authenticated ? wallet?.address : undefined, getAccessToken);
-  if (!market) return null;
+  const perps = usePerps(authenticated ? wallet?.address : undefined, getAccessToken);
+  const sign = useSigner(wallet);
+  const bal = perps.state?.balances ?? yolo.state?.balances ?? null;
+  const pay = payPick ?? perpsPay(bal, marginUsd);
+  if (!(JUP_COINS as readonly string[]).includes(coin)) return null;
 
   async function go() {
-    if (!wallet || !price || !preview || !market) return;
+    if (!wallet || !price || !bal) return;
+    setMsg(""); setSig("");
     try {
-      setMsg(""); setSig("");
-      const bal = yolo.state?.balances;
-      if (bal) {
-        if (bal.sol < MIN_SOL) throw new Error(`Add some SOL for network fees first: keep at least ${MIN_SOL} SOL in the wallet.`);
-        if (pay === "USDC" && bal.usdc < marginUsd) throw new Error(`Not enough USDC: $${marginUsd} margin, ${bal.usdc.toFixed(2)} USDC in the wallet. Add funds from the wallet menu at the top.`);
-        if (pay === "SOL" && solPrice && (bal.sol - MIN_SOL) * solPrice < marginUsd) throw new Error(`Not enough SOL: $${marginUsd} margin plus ${MIN_SOL} SOL for fees, ${bal.sol.toFixed(4)} SOL in the wallet.`);
-      }
-      const owner = new PublicKey(wallet.address);
-      const needsSwap = !(side === 1 && pay === coin) && !(side === -1 && pay === "USDC");
-      let minOut: bigint | null = null;
-      if (needsSwap) {
-        setStage("quote");
-        const inMint = pay === "USDC" ? STABLES.USDC.mint : market.mint;
-        const outMint = side === 1 ? market.mint : STABLES.USDC.mint;
-        const inDec = pay === "USDC" ? 6 : market.decimals;
-        const inPrice = pay === "USDC" ? 1 : (solPrice ?? price);
-        const amount = Math.floor((marginUsd / inPrice) * 10 ** inDec);
-        const q = await fetch(`https://lite-api.jup.ag/swap/v1/quote?inputMint=${inMint.toBase58()}&outputMint=${outMint.toBase58()}&amount=${amount}&slippageBps=100`).then((r) => r.json());
-        if (!q?.otherAmountThreshold) throw new Error("Couldn't get a swap quote from Jupiter.");
-        minOut = BigInt(q.otherAmountThreshold);
-      }
-      const built = buildOpenPosition({
-        owner, coin, side, sizeUsd, collateralUsd: marginUsd, price,
-        inputPrice: pay === "USDC" ? 1 : (solPrice ?? price),
-        inputMint: pay === "SOL" ? "SOL" : "USDC",
-        jupiterMinimumOut: minOut,
+      const r = await openPerps({
+        auth: getAccessToken, sign, wallet: wallet.address, bal, coin, side, leverage: lev, margin: marginUsd,
+        pay, solPrice, tp: null, sl: null, callId, onStage: setStage,
       });
-      setStage("sign");
-      const conn = new Connection(SOLANA_RPC, "confirmed");
-      const { blockhash } = await conn.getLatestBlockhash("confirmed");
-      const tx = compile(owner, built.instructions, blockhash);
-      const out = await signAndSendTransaction({ transaction: tx.serialize(), wallet, chain: "solana:mainnet" });
-      const signature = b58encode(out.signature);
-      setSig(signature);
-      setStage("record");
-      const token = await getAccessToken();
-      const r = await fetch("/api/real/tail", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ callId, sig: signature }) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error ?? "Couldn't record the fill.");
+      setSig(r.txid);
+      if (r.status === "failed") throw new Error("The open failed on-chain. Nothing was opened.");
       setStage("done");
-      setMsg(`Request sent. Jupiter's keeper fills it in a few seconds. Size $${j.sizeUsd}.`);
+      setMsg(r.status === "confirmed" ? `Open on Jupiter. Size $${r.sizeUsd.toLocaleString("en-US", { maximumFractionDigits: 2 })}.` : "Sent. Solana hasn't confirmed it yet; the position shows below once it lands.");
     } catch (e) {
       setStage("error");
-      setMsg(e instanceof Error ? e.message : "Something went wrong.");
+      setMsg(errText(e));
+    } finally {
+      perps.refresh();
     }
   }
 
-  const busy = stage === "quote" || stage === "sign" || stage === "record";
+  const busy = stage === "build" || stage === "sign" || stage === "send";
   const sideControl = (
     <label>Side
       <div className="seg">
@@ -150,7 +116,7 @@ export default function TailRealInner({ callId, coin, side: callSide, leverage: 
             {!hasExtension && <button type="button" className="btn ghost sm" onClick={() => linkWallet({ walletChainType: "solana-only" })}>Link Phantom, Solflare or Backpack</button>}
           </div>
           <div className="seg venue">
-            <button type="button" className={venue === "perps" ? "on" : ""} onClick={() => setVenue("perps")}>Perps, up to {market.maxLeverage}x</button>
+            <button type="button" className={venue === "perps" ? "on" : ""} onClick={() => setVenue("perps")}>Perps, up to {PERPS_MAX}x</button>
             <button type="button" className={venue === "yolo" ? "on" : ""} onClick={() => setVenue("yolo")}>YOLO, 500x to 1,000x</button>
           </div>
           {venue === "yolo" ? (
@@ -160,15 +126,14 @@ export default function TailRealInner({ callId, coin, side: callSide, leverage: 
               <div className="rt-grid">
                 {sideControl}
                 <label>Margin, USD
-                  <input type="number" min={5} step={5} value={marginUsd} onChange={(e) => setMarginUsd(Math.max(1, Number(e.target.value) || 0))} />
+                  <input type="number" min={PERPS_MIN_MARGIN} step={5} value={marginUsd} onChange={(e) => setMarginUsd(Math.max(1, Number(e.target.value) || 0))} />
                 </label>
                 <label>Leverage
-                  <input type="number" min={1} max={market.maxLeverage} step={1} value={lev} onChange={(e) => setLev(Math.min(market.maxLeverage, Math.max(1, Number(e.target.value) || 1)))} />
+                  <input type="number" min={2} max={PERPS_MAX} step={1} value={lev} onChange={(e) => setLev(Math.min(PERPS_MAX, Math.max(2, Number(e.target.value) || 2)))} />
                 </label>
                 <label>Pay with
                   <div className="seg">
-                    {(side === 1 && coin === "SOL") && <button type="button" className={pay === "SOL" ? "on" : ""} onClick={() => setPay("SOL")}>SOL</button>}
-                    <button type="button" className={pay === "USDC" ? "on" : ""} onClick={() => setPay("USDC")}>USDC</button>
+                    {(["USDC", "SOL"] as const).map((x) => <button key={x} type="button" className={pay === x ? "on" : ""} onClick={() => setPay(x)}>{x}</button>)}
                   </div>
                 </label>
               </div>
@@ -176,18 +141,19 @@ export default function TailRealInner({ callId, coin, side: callSide, leverage: 
                 <div><dt>Size</dt><dd className="num">${sizeUsd.toLocaleString()}</dd></div>
                 <div><dt>Entry (approx.)</dt><dd className="num">{preview ? fmtPrice(preview.entry) : "…"}</dd></div>
                 <div><dt>Liquidation (approx.)</dt><dd className="num down">{preview ? fmtPrice(preview.liq) : "…"}</dd></div>
-                <div><dt>Wallet</dt><dd className="num">{wallet.address.slice(0, 4)}…{wallet.address.slice(-4)}</dd></div>
+                <div><dt>Wallet</dt><dd className="num">{shortAddr(wallet.address)}{bal ? `, ${bal.usdc.toFixed(2)} USDC, ${bal.sol.toFixed(4)} SOL` : ""}</dd></div>
               </dl>
-              <p className="fine">Jupiter fills at its own oracle price, so the real entry will differ slightly from this card's. Jupiter's open fee and borrow rate apply. This is real money and leveraged; you can lose the whole margin.</p>
+              <p className="fine">Jupiter fills at its own oracle price, so the real entry will differ slightly from this card's. Fees: ${(sizeUsd * PERPS_OPEN_FEE).toFixed(2)} to open (0.06% of size), the same to close, plus hourly borrow. Smallest margin ${PERPS_MIN_MARGIN}. The wallet also needs about 0.02 SOL for network fees. This is real money and leveraged; you can lose the whole margin.</p>
               <div className="rt-row">
                 <button type="button" className={`btn ${side === 1 ? "side-long" : "side-short"}`} disabled={busy || !price} onClick={go}>
-                  {stage === "quote" ? "Getting quote…" : stage === "sign" ? "Sign in your wallet…" : stage === "record" ? "Recording…" : `Open ${side === 1 ? "long" : "short"} ${coin} ${lev}x for $${sizeUsd}`}
+                  {STAGE_LABEL[stage] ?? `Open ${side === 1 ? "long" : "short"} ${coin} ${lev}x for $${sizeUsd}`}
                 </button>
                 {sig && <a className="muted" href={`https://solscan.io/tx/${sig}`} target="_blank" rel="noreferrer">View transaction</a>}
               </div>
               {msg && <div className={`note ${stage === "error" ? "warn" : ""}`}>{msg}</div>}
             </>
           )}
+          <PerpsPositions wallet={wallet} auth={getAccessToken} perps={perps} prices={prices} />
           <YoloPositions wallet={wallet} auth={getAccessToken} yolo={yolo} prices={prices} />
         </>
       )}
