@@ -8,7 +8,8 @@
 //     tailer's own wallet on the card page, so the bot opens nothing for it.
 //     "close" settles the replier's latest open call at market.
 //  4. Every OUTCOME_CHECK_SECONDS: ask the web app for open positions that came from X,
-//     and when one has closed (tp / sl / liq) reply once more in the thread.
+//     and when one has closed (tp / sl / liq) reply once more in the thread, with the PnL card
+//     image (bot/card.ts). The "close" reply gets the card too.
 //
 // State (last seen mention id) lives in bot/state.json so restarts don't re-reply.
 // All position state lives in the web app's store (Redis), so this process is disposable.
@@ -17,6 +18,7 @@ import { TwitterApi } from "twitter-api-v2";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fetchCard, replyParams, saveDryCard, uploadCard } from "./card.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(here, ".env"));
@@ -39,6 +41,8 @@ const POLL = Math.max(3, Number(process.env.POLL_SECONDS ?? 5)) * 1000;
 const CHECK = Number(process.env.OUTCOME_CHECK_SECONDS ?? 10) * 1000;
 // On a host with a persistent volume, point STATE_DIR at it so a redeploy keeps the last-seen mention.
 const STATE = path.join(process.env.STATE_DIR || here, "state.json");
+// A dry run writes the cards it would have attached here.
+const DRY_CARDS = path.join(process.env.STATE_DIR || here, "dry-cards");
 
 const x = TRY !== null ? (null as unknown as TwitterApi) : new TwitterApi({
   appKey: must("X_API_KEY"),
@@ -227,7 +231,8 @@ async function handleClose(tweetId: string, handle: string) {
   if (!r.ok && r.status !== 422 && r.status !== 404) { log(`api ${r.status} on close by @${handle}: ${j.error ?? ""}`); return; }
   if (!r.ok || !j.outcome) { await post(`@${handle} couldn't close that: ${j.error ?? "try again"}`, tweetId); return; }
   const o = j.outcome;
-  await post(`@${handle} closed ${it.position.s === 1 ? "long" : "short"} ${it.position.c} ${it.position.l}x at ${fmt(o.exitPrice)} (${o.pnlPct >= 0 ? "+" : ""}${o.pnlPct.toFixed(1)}%)\n${BASE}/p/${it.id}`, tweetId);
+  const png = await fetchCard(BASE, it.id, log);
+  await post(`@${handle} closed ${it.position.s === 1 ? "long" : "short"} ${it.position.c} ${it.position.l}x at ${fmt(o.exitPrice)} (${o.pnlPct >= 0 ? "+" : ""}${o.pnlPct.toFixed(1)}%)\n${BASE}/p/${it.id}`, tweetId, png && { name: it.id, png });
   if (!DRY) await fetch(`${BASE}/api/positions/${it.id}`, { method: "PATCH", headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` }, body: JSON.stringify({ notified: true }) }).catch(() => {});
   log(`closed ${it.id} for @${handle}`);
 }
@@ -243,7 +248,8 @@ async function checkOutcomes() {
     const p = it.position;
     const word = ({ tp: "✅ TARGET HIT", sl: "🛑 STOPPED OUT", liq: "💀 LIQUIDATED", closed: "⏹ CLOSED" } as Record<string, string>)[o.outcome.status] ?? o.outcome.status.toUpperCase();
     const text = `${word}: @${p.by} ${p.s === 1 ? "long" : "short"} ${p.c} ${p.l}x closed at ${fmt(o.outcome.exitPrice ?? 0)} (${o.pnlPct! >= 0 ? "+" : ""}${o.pnlPct!.toFixed(1)}%)\n${BASE}/p/${it.id}`;
-    await post(text, it.tweetId);
+    const png = await fetchCard(BASE, it.id, log);
+    await post(text, it.tweetId, png && { name: it.id, png });
     // In a dry run nothing was posted, so leave it un-notified for the real bot to announce.
     if (!DRY) await fetch(`${BASE}/api/positions/${it.id}`, {
       method: "PATCH",
@@ -254,9 +260,10 @@ async function checkOutcomes() {
   }
 }
 
-async function post(text: string, inReplyTo: string): Promise<string | null> {
-  if (DRY) { log("WOULD POST →", text.replace(/\n/g, " | ")); return "dry"; }
-  const res = await x.v2.tweet({ text, reply: { in_reply_to_tweet_id: inReplyTo } });
+async function post(text: string, inReplyTo: string, card?: { name: string; png: Buffer } | null): Promise<string | null> {
+  if (DRY) { log("WOULD POST →", text.replace(/\n/g, " | ") + (card ? ` [card: ${saveDryCard(DRY_CARDS, card.name, card.png)}]` : "")); return "dry"; }
+  const mediaId = card ? await uploadCard(x.v2, card.png, log) : null;
+  const res = await x.v2.tweet(replyParams(text, inReplyTo, mediaId));
   return res.data.id;
 }
 

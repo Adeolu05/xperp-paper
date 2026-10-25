@@ -1,0 +1,12 @@
+Use your image generation tool to create exactly one image, size 1024x1024. Do not write any code or files; just generate the image.
+It is meme art for a crypto trading "PnL card" that a bot posts on X after a trade closes. The numbers are printed on top later in code, so the art must carry no text.
+Character: the attached image is MOONER. Redraw this exact character in the flat drawn style below, not as a 3D render: a chibi astronaut whose head is a round ivory moon with craters and three short spikes on top, inside a clear round bubble helmet with small lamps on its sides; big black eye sockets with a white four-point star in each; a wide mouth with small fangs (in the picture its tongue sticks out; here the face follows the Subject line); a puffy white space suit with a chest box holding a lemon-yellow light and a small yellow pixel smiley; a short antenna on the helmet ending in a black ball with a yellow pixel smiley; white gloves with black fingertip pads; glossy black boots. Leave the arm patch blank, no lettering.
+Subject: MOONER riding a giant green candlestick bar like a rocket straight up through space, one glove gripping it and the other punching the air, a short lemon-yellow flame under the candle, star eyes sparkling. Pure hype. Tongue out.
+Style: flat screen-print poster, thick black outlines, chunky simple shapes, risograph-style grain inside the fills only
+Mood colour: green #3ee07f (the candle and small accents).
+Composition: character centred, filling about 70% of the frame, everything important inside the middle three quarters of the width (the sides get cropped), plain #030303 background with a few sparse ivory stars.
+Shared style rules for every image:
+- Limited flat palette only: near-black #030303 background, ivory #f4f4f1, lemon yellow #f1e64a, plus the mood colour named above. Nothing else except shades of these.
+- Flat colour fills and bold, confident linework. No gradients, no glow, no bloom, no lens flare, no neon, no 3D render, no glossy plastic, no purple, no blue.
+- Absolutely no text, letters, numbers, tickers, logos, watermarks or UI anywhere in the image.
+- Keep the character's design from the attached image. Do not turn it into Pepe, Wojak, Doge or any other meme or brand mascot.

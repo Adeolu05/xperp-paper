@@ -2,7 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // The share-image routes read fonts, the mark and coin logos from disk; make sure they ship with them.
-  outputFileTracingIncludes: Object.fromEntries(["/og/[token]", "/brand-og", "/u/[handle]/og"].map((r) => [r, ["./public/coins/**/*", "./assets/fonts/*", "./app/icon.png"]])),
+  outputFileTracingIncludes: {
+    ...Object.fromEntries(["/og/[token]", "/brand-og", "/u/[handle]/og"].map((r) => [r, ["./public/coins/**/*", "./assets/fonts/*", "./app/icon.png"]])),
+    "/pnl/[ref]": ["./public/coins/**/*", "./assets/fonts/*", "./assets/pnl/*", "./app/icon.png"],
+  },
   // Crawlers that must get metadata in <head> (not streamed). Next's default list
   // already covers Twitterbot, Discord, Slack, WhatsApp, Facebook, LinkedIn;
   // this adds Telegram, iMessage, Signal and generic preview bots.

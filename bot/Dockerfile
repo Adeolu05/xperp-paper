@@ -4,7 +4,7 @@ FROM node:22-alpine
 WORKDIR /app
 COPY bot/package.json bot/package-lock.json bot/
 RUN cd bot && npm ci --omit=dev
-COPY bot/index.ts bot/auth.ts bot/
+COPY bot/index.ts bot/auth.ts bot/card.ts bot/
 COPY lib/llmParse.ts lib/parse.ts lib/position.ts lib/
 RUN echo '{"type":"module"}' > lib/package.json
 # Keep state.json on a mounted volume when the host offers one (set STATE_DIR to the mount path).

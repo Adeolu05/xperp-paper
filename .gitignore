@@ -6,5 +6,6 @@ next-env.d.ts
 *.tsbuildinfo
 bot/.env
 bot/state.json
+bot/dry-cards
 bot/node_modules
 public/coins
