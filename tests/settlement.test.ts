@@ -48,14 +48,14 @@ test("a touch one candle before expiry still counts", () => {
 });
 
 test("liquidation wick then recovery is still a liquidation", () => {
-  const liq = liqPrice(long);
+  const liq = liqPrice(long, 2000);
   const o = resolveOutcome({ ...long, x: null }, [c(2000, 80000, 80100, liq - 1, 80050), c(3000, 80050, 95000, 80000)]);
   assert.equal(o.status, "liq");
   assert.equal(o.exitPrice, liq);
 });
 
 test("stop exactly at liquidation goes to liquidation", () => {
-  const liq = liqPrice(long);
+  const liq = liqPrice(long, 2000);
   const o = resolveOutcome({ ...long, x: liq }, [c(2000, 80000, 80000, liq - 10)]);
   assert.equal(o.status, "liq");
 });

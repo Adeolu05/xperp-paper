@@ -27,6 +27,7 @@ export interface Position {
   fd?: 1; // set when this position fades (takes the other side of) `tl`
   th?: CardTheme; // card theme chosen by the caller
   rx?: string; // signature of the real open on Jupiter this call was made with, checked on-chain before signing
+  br?: number; // Jupiter's hourly borrow rate (a fraction of size) when the call opened; calls that carry it pay Jupiter's fees
   n: string; // nonce, makes every link unique
 }
 
@@ -69,11 +70,43 @@ const MMR_BEFORE_JUP = 0.005;
 const JUP_RULES_TS = Date.UTC(2026, 9, 20, 21, 30);
 const beforeJup = (p: { ts?: number }) => p.ts != null && p.ts < JUP_RULES_TS;
 
+// Jupiter Perps fees, measured on-chain on 2026-10-25 (99 opens, 101 TP/SL fills) and read from Jupiter's custody accounts.
+// Opening and closing each pay 0.06% of size plus a 0.01% price impact fee. The impact fee is linear in size and rounds
+// up to 1 bp below $375k (SOL), $1.5M (ETH) and $2.4M (BTC), sizes paper never reaches. The open fee comes out of the
+// collateral and leverage is size over what's left, so $100 at 10x is $993.05 of size on $99.30 of collateral.
+// Borrow is an hourly rate on the full size, set by the pool's utilization, and each call keeps the rate Jupiter quoted
+// when it opened (`br`). Calls without it were opened before these rules and keep their fee-free reading; drafts (no
+// open time yet) are priced by these rules.
+export const OPEN_FEE = 0.0007;
+export const CLOSE_FEE = 0.0007;
+const HOUR = 3_600_000;
+type Priced = Pick<Position, "s" | "e" | "l"> & { ts?: number; br?: number };
+const jupFees = (p: Priced) => !isYolo(p) && (p.br != null || p.ts == null);
+
+/** Size per dollar of margin: under Jupiter's fees the open fee comes out of the margin first. */
+export const sizePerMargin = (p: Priced) => (jupFees(p) ? p.l / (1 + p.l * OPEN_FEE) : p.l);
+
+/** Borrow owed at `at`, as a fraction of size. It stops at expiry, when the call settles. */
+export function borrowOwed(p: Priced, at: number): number {
+  if (!p.br || p.ts == null) return 0;
+  return (p.br * Math.max(0, Math.min(at, p.ts + EXPIRY_MS) - p.ts)) / HOUR;
+}
+
+/** What the call has paid Jupiter in USD by `at`, closing included. Null for calls that don't pay Jupiter's fees. */
+export function feesUsd(p: Priced & Pick<Position, "m">, at: number): { open: number; close: number; borrow: number; total: number } | null {
+  if (!jupFees(p)) return null;
+  const size = sizePerMargin(p) * p.m;
+  const open = size * OPEN_FEE, close = size * CLOSE_FEE, borrow = size * borrowOwed(p, at);
+  return { open, close, borrow, total: open + close + borrow };
+}
+
 export const sideName = (s: Side) => (s === 1 ? "long" : "short");
 
-export function liqPrice(p: Pick<Position, "s" | "e" | "l"> & { ts?: number }): number {
-  // YOLO keeps no margin: the bust price sits exactly one leverage-th from entry.
-  const mmr = isYolo(p) ? 0 : beforeJup(p) ? MMR_BEFORE_JUP : MMR;
+/** Liquidation price at time `at`. Under Jupiter's fees it creeps toward the entry as borrow builds up. */
+export function liqPrice(p: Priced, at: number): number {
+  // YOLO keeps no margin: the bust price sits exactly one leverage-th from entry. Jupiter liquidates when the collateral
+  // left after the close fee and the borrow owed is down to size/500.
+  const mmr = isYolo(p) ? 0 : jupFees(p) ? 1 / 500 + CLOSE_FEE + borrowOwed(p, at) : beforeJup(p) ? MMR_BEFORE_JUP : MMR;
   return p.s === 1 ? p.e * (1 - 1 / p.l + mmr) : p.e * (1 + 1 / p.l - mmr);
 }
 
@@ -85,11 +118,12 @@ const YOLO_C = 1_983_979 / 7_259_685_000;
 const YOLO_WIN_FEE = 0.02;
 const YOLO_CLOSE_FEE = 0.00002;
 
-/** Return on margin in %, floored at -100 (liquidated). */
-export function pnlPct(p: Pick<Position, "s" | "e" | "l"> & { ts?: number }, price: number): number {
+/** Return on margin in %, if closed at `price` at time `at`, floored at -100 (liquidated). */
+export function pnlPct(p: Priced, price: number, at: number): number {
   // Jupiter keeps all the collateral on liquidation. Positions from before the switch keep their old reading.
-  if (!beforeJup(p) && p.s * (price - liqPrice(p)) <= 0) return -100;
+  if (!beforeJup(p) && p.s * (price - liqPrice(p, at)) <= 0) return -100;
   const move = (p.s * (price - p.e)) / p.e;
+  if (jupFees(p)) return Math.max(-100, (move - OPEN_FEE - CLOSE_FEE - borrowOwed(p, at)) * sizePerMargin(p) * 100);
   if (!isYolo(p)) return Math.max(-100, move * p.l * 100);
   const d = move - YOLO_DEADBAND;
   const gain = d > 0 ? ((0.9 * d * d) / (d + YOLO_C)) * (1 - YOLO_WIN_FEE) : Math.min(move, 0);
@@ -98,11 +132,13 @@ export function pnlPct(p: Pick<Position, "s" | "e" | "l"> & { ts?: number }, pri
 
 /**
  * The price at which the position returns `pct`% on margin, the inverse of pnlPct: "tp 3x" is +200, "sl 50%" is -50.
- * Null when no price gets there (a short can't make more than its leverage times 100%).
+ * Null when no price gets there (a short can't make more than its leverage times 100%). Open and close fees are in;
+ * borrow isn't known until the call closes, so a level hit later pays a little less than `pct`.
  */
-export function priceForReturn(p: Pick<Position, "s" | "e" | "l">, pct: number): number | null {
-  const r = pct / 100 / p.l;
+export function priceForReturn(p: Priced, pct: number): number | null {
+  const r = pct / 100 / sizePerMargin(p);
   let move = r;
+  if (jupFees(p)) move = r + OPEN_FEE + CLOSE_FEE;
   if (isYolo(p)) {
     // Add back the close fee, take off the win fee, then solve 0.9·d²/(d + c) = a for d.
     const a = (r + YOLO_CLOSE_FEE) / (0.9 * (1 - YOLO_WIN_FEE));
@@ -112,8 +148,8 @@ export function priceForReturn(p: Pick<Position, "s" | "e" | "l">, pct: number):
   return Number.isFinite(price) && price > 0 ? price : null;
 }
 
-export function pnlUsd(p: Pick<Position, "s" | "e" | "l" | "m"> & { ts?: number }, price: number): number {
-  return (p.m * pnlPct(p, price)) / 100;
+export function pnlUsd(p: Priced & Pick<Position, "m">, price: number, at: number): number {
+  return (p.m * pnlPct(p, price, at)) / 100;
 }
 
 export type Status = "open" | "tp" | "sl" | "liq" | "closed";
@@ -142,10 +178,7 @@ export interface Candle {
  * filled first (conservative, so callers can't farm wins from wicks).
  */
 export function resolveOutcome(p: Position, candles: Candle[]): Outcome {
-  const liq = liqPrice(p);
   const expiry = p.ts + EXPIRY_MS;
-  // A stop beyond liquidation never fills: liquidation hits first.
-  const stopActive = p.x != null && (p.s === 1 ? p.x > liq : p.x < liq);
   const long = p.s === 1;
   // Fills happen at the level, or at the candle's open when price had already gapped past it.
   const worse = (level: number, open: number) => (long ? Math.min(level, open) : Math.max(level, open));
@@ -155,6 +188,9 @@ export function resolveOutcome(p: Position, candles: Candle[]): Outcome {
     if (c.t < p.ts) continue; // the candle the call opened in can't be ordered against the entry
     // Nothing hit by the expiry: settle at the open of the first candle past it, before looking at its levels.
     if (c.t >= expiry) return { status: "closed", exitPrice: c.o, exitTime: expiry };
+    // Borrow moves liquidation as the call ages. A stop beyond liquidation never fills: liquidation hits first.
+    const liq = liqPrice(p, c.t);
+    const stopActive = p.x != null && (long ? p.x > liq : p.x < liq);
     const hitStop = stopActive && (long ? c.l <= (p.x as number) : c.h >= (p.x as number));
     const hitLiq = long ? c.l <= liq : c.h >= liq;
     const hitTp = p.t != null && (long ? c.h >= p.t : c.l <= p.t);
@@ -205,7 +241,7 @@ export function checkDraft(d: Draft, price: number) {
 
   // First, so the bot's reply (which shows one warning) carries it.
   if (isYolo({ l: d.leverage })) warnings.push(`YOLO: a ${+(100 / d.leverage).toFixed(3)}% move against you liquidates, and wins pay less than the move.`);
-  const liq = liqPrice({ s: d.side, e: price, l: d.leverage });
+  const liq = liqPrice({ s: d.side, e: price, l: d.leverage }, Date.now());
   if (d.sl != null && (long ? d.sl <= liq : d.sl >= liq))
     warnings.push(`Your stop (${fmtPrice(d.sl)}) is past the liquidation price (${fmtPrice(liq)}). You'd be liquidated first.`);
   if (d.sl == null) warnings.push("No stop loss set.");

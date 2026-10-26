@@ -54,7 +54,7 @@ export default function CallsTable({ mids }: { mids: Record<string, number> }) {
               {rows.map((r) => {
                 const p = r.position;
                 const mark = r.closed ? r.closed.exitPrice : mids[p.c];
-                const pct = r.closed ? r.closed.pnlPct : mark ? pnlPct(p, mark) : null;
+                const pct = r.closed ? r.closed.pnlPct : mark ? pnlPct(p, mark, Date.now()) : null;
                 const status = r.closed ? r.closed.status : "open";
                 return (
                   <tr key={r.ref} onClick={() => (window.location.href = r.url)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && (window.location.href = r.url)}>

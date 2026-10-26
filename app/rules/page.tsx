@@ -11,7 +11,7 @@ export default function Rules() {
     ["Prices", `${SRC} price feeds, read from MagicBlock's oracle`],
     ["Entry", "the price at the second you call it, never editable"],
     ["Targets", "tp 3x or tp 200%: +200% on margin. sl 50%: -50%. A plain number is a price"],
-    ["Liquidation", "1 ÷ leverage against you, less 0.26%. 20x ≈ -4.74%"],
+    ["Liquidation", "1 ÷ leverage against you, less 0.27% and the borrow owed. 20x opens at -4.73% and creeps closer by the hour"],
     ["500x and up", "Jupiter YOLO: busts at exactly 1 ÷ leverage, wins follow its payout curve"],
     ["Settlement", `every ${SRC} update counts. Touch target: win. Touch stop: out`],
     ["Same minute", "target and stop both touched: stop wins"],
@@ -21,8 +21,8 @@ export default function Rules() {
     ["Tail", "real money on Jupiter from your wallet, same setup, you pick the amount"],
     ["Tail on X", "reply \"tail\" under any call for the link"],
     ["Expiry", "nothing hit in 7 days: settles at market"],
-    ["Return", "% of margin. 20x × 5% = +100%. Floor -100%"],
-    ["Fees", "none up to 250x. 500x and up: YOLO's 2% win fee and 0.002% close fee"],
+    ["Return", "% of margin after fees. 20x and a 5% move: +95.9%. Floor -100%"],
+    ["Fees", "Jupiter Perps' own, up to 250x: 0.07% of size to open, 0.07% to close, and hourly borrow at the rate Jupiter quoted when you called. The open fee comes out of the margin, so $100 at 10x is $993.05 of size. 500x and up: YOLO's 2% win fee and 0.002% close fee. Calls opened before fees came in paid none"],
     ["Ranked", "only calls tweeted at the bot"],
   ];
   return (

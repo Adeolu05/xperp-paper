@@ -58,7 +58,7 @@ export function playContest(handle: string, rows: CallRow[], cutoff: number, end
   const calls: ContestCall[] = counted.map(({ row: r, stake }) => {
     if (settledBy(r, at)) return { row: r, stake, pct: r.pnlPct as number, settled: true };
     const px = over ? endPx[r.position.c] : undefined;
-    return { row: r, stake, pct: px ? pnlPct(r.position, px) : r.pnlPct ?? 0, settled: false };
+    return { row: r, stake, pct: px ? pnlPct(r.position, px, at) : r.pnlPct ?? 0, settled: false };
   });
   const cash = freeAt(counted, at);
   const running = calls.filter((c) => !c.settled);

@@ -22,6 +22,7 @@ import { contestNote } from "@/lib/contestBoard";
 import { clientIp, isBotRequest } from "@/lib/auth";
 import { allow } from "@/lib/ratelimit";
 import { realUser } from "@/lib/real";
+import { borrowRate } from "@/lib/borrow";
 import { solana } from "@/lib/solana";
 import { PERPS_PROGRAM_ID } from "@/lib/jup/perpsApi";
 import { YOLO_PROGRAM_ID } from "@/lib/jup/yolo";
@@ -92,6 +93,7 @@ export async function POST(req: Request) {
   }
   const margin = Number(body.margin ?? 100);
 
+  const br = borrowRate(coin, side); // cached, and falls back to the last quoted rates, so it never fails the open
   let mids: Record<string, number>;
   try {
     mids = await getMids([coin]);
@@ -138,6 +140,7 @@ export async function POST(req: Request) {
     tl: typeof body.tail === "string" && body.tail.length <= 400 ? body.tail : undefined,
     th: normalizeTheme(body.theme),
     rx,
+    br: await br,
     n: newNonce(),
   };
 
@@ -159,7 +162,7 @@ export async function POST(req: Request) {
     embedUrl: `${base}/embed/${ref}`,
     longUrl: `${base}/p/${token}`,
     position,
-    liquidation: liqPrice(position),
+    liquidation: liqPrice(position, position.ts),
     warnings,
     parsedBy,
     tpPct,

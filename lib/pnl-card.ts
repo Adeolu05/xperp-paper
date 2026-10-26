@@ -38,7 +38,7 @@ export interface ClosedCall {
 
 /** A settled position as the card shows it. The stored pnlPct wins over a recompute, so the card says what the feed says. */
 export function closedCall(p: Position, o: { status: Exclude<Status, "open">; exitPrice: number; exitTime: number; pnlPct?: number | null }): ClosedCall {
-  const pct = o.pnlPct ?? pnlPct(p, o.exitPrice);
+  const pct = o.pnlPct ?? pnlPct(p, o.exitPrice, o.exitTime);
   return {
     coin: p.c, side: p.s, leverage: p.l, margin: p.m, entry: p.e, exit: o.exitPrice, status: o.status,
     pnlPct: pct, pnlUsd: (p.m * pct) / 100, by: p.by, openedAt: p.ts, closedAt: o.exitTime,

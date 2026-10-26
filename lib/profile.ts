@@ -23,7 +23,7 @@ export async function loadCalls(handle: string, limit = 200): Promise<CallRow[]>
       try {
         const { outcome, pnlPct: live, price, scanned } = await computeOutcome(s.position, s.scanned);
         if (outcome.status !== "open") {
-          s.closed = { status: outcome.status, exitPrice: outcome.exitPrice as number, exitTime: outcome.exitTime as number, pnlPct: pnlPct(s.position, outcome.exitPrice as number) };
+          s.closed = { status: outcome.status, exitPrice: outcome.exitPrice as number, exitTime: outcome.exitTime as number, pnlPct: pnlPct(s.position, outcome.exitPrice as number, outcome.exitTime as number) };
           await updatePosition(s).catch(() => {});
         } else {
           if (shouldPersistScan(s.scanned, scanned, s.position.ts)) { s.scanned = scanned; await updatePosition(s).catch(() => {}); }

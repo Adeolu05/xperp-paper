@@ -71,7 +71,7 @@ export default async function PositionPage({ params }: Props) {
       rail.sameMarket = open
         .filter((s) => s.position.c === p.c && s.id !== r.stored?.id && !s.closed)
         .sort((a, b) => b.position.ts - a.position.ts).slice(0, 5)
-        .map((s) => ({ id: s.id, position: s.position, pnlPct: mids[s.position.c] ? pnlPct(s.position, mids[s.position.c]) : null }));
+        .map((s) => ({ id: s.id, position: s.position, pnlPct: mids[s.position.c] ? pnlPct(s.position, mids[s.position.c], Date.now()) : null }));
     } catch {}
   }
 

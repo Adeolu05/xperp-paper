@@ -25,11 +25,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ ref: st
   // If a level already hit, that result stands.
   const { outcome, price } = await computeOutcome(r.position, r.stored.scanned);
   if (outcome.status !== "open") {
-    r.stored.closed = { status: outcome.status, exitPrice: outcome.exitPrice as number, exitTime: outcome.exitTime as number, pnlPct: pnlPct(r.position, outcome.exitPrice as number) };
+    r.stored.closed = { status: outcome.status, exitPrice: outcome.exitPrice as number, exitTime: outcome.exitTime as number, pnlPct: pnlPct(r.position, outcome.exitPrice as number, outcome.exitTime as number) };
   } else {
     const mark = price ?? (await getMids([r.position.c]))[r.position.c];
     if (!mark) return NextResponse.json({ error: "No price right now. Try again in a moment." }, { status: 503 });
-    r.stored.closed = { status: "closed", exitPrice: mark, exitTime: Date.now(), pnlPct: pnlPct(r.position, mark), by: isBot ? "bot" : "caller" };
+    const now = Date.now();
+    r.stored.closed = { status: "closed", exitPrice: mark, exitTime: now, pnlPct: pnlPct(r.position, mark, now), by: isBot ? "bot" : "caller" };
   }
   await updatePosition(r.stored);
   return NextResponse.json({ ok: true, outcome: r.stored.closed });

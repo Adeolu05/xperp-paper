@@ -121,8 +121,9 @@ Each position carries its theme (`th`), chosen in the ticket and signed into the
 - **Entry** = Pyth price at open time, server-side. The caller never supplies it.
 - **Link** = `base64url(position) + "." + HMAC-SHA256`. Change one digit and the link stops working.
 - **Outcome** is computed on view: candles since open are scanned for the first touch of TP, SL or liquidation (stop and target in the same candle → stop wins; stop beyond liquidation never fills). Then the live stream keeps checking.
-- **PnL** = return on margin: `side × (price − entry) / entry × leverage`, floored at −100%.
-- **Liquidation** = `entry × (1 ∓ 1/leverage ± 0.5% maintenance)`. A paper estimate, not any venue's exact formula.
+- **Fees** follow Jupiter Perps (1x to 250x): 0.07% of size to open and 0.07% to close, plus hourly borrow at the rate Jupiter quoted when the call opened (`lib/borrow.ts`, stored on the call as `br`). The open fee comes out of the margin, so size = `margin × leverage / (1 + leverage × 0.0007)`.
+- **PnL** = return on margin: `(side × (price − entry) / entry − open fee − close fee − borrow owed) × size / margin`, floored at −100%.
+- **Liquidation** = Jupiter's: `entry × (1 ∓ (1/leverage − 0.2% − 0.07% − borrow owed))`, so it creeps toward the entry while the call is open.
 
 ## What's deliberately missing (next steps)
 

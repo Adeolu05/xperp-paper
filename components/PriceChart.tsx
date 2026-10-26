@@ -15,6 +15,7 @@ interface Props {
   side: Side;
   leverage: number;
   openTs?: number; // draws a marker where the position opened
+  br?: number; // the call's borrow rate: with openTs, picks the fee rules the return axis is read with
   exit?: { price: number; time: number } | null;
   height?: number; // omit to fill the parent (parent needs a real height)
   mode?: "line" | "candles"; // candles for the trading terminal, line for compact cards
@@ -35,7 +36,7 @@ function cssVarOf(el: Element, name: string, fallback: string) {
   return getComputedStyle(el).getPropertyValue(name).trim() || fallback;
 }
 
-export default function PriceChart({ candles, live, levels, side, leverage, openTs, exit, height, mode = "line", zoom = false, fill = true, minimal = false }: Props) {
+export default function PriceChart({ candles, live, levels, side, leverage, openTs, br, exit, height, mode = "line", zoom = false, fill = true, minimal = false }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -87,7 +88,7 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
 
       const X = (t: number) => x0 + ((t - t0) / (t1 - t0)) * (x1 - x0);
       const Y = (p: number) => y1 - ((p - lo) / (hi - lo)) * (y1 - y0);
-      const pnl = (p: number) => pnlPct({ s: side, e: levels.entry, l: leverage }, p);
+      const pnl = (p: number) => pnlPct({ s: side, e: levels.entry, l: leverage, ts: openTs, br }, p, Date.now());
 
       // Grid + left axis (price)
       g.font = mono; g.textBaseline = "middle";
@@ -98,9 +99,10 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
         if (minimal) continue;
         g.fillStyle = muted; g.textAlign = "right"; g.fillText(axisPrice(p), x0 - 6, y);
         // right axis: PnL% at this price
-        const r = pnl(p);
+        // Rounded first, so a tick just under entry (fees put it a hair below zero) reads 0%, not -0%.
+        const r = Math.round(Math.max(-100, pnl(p)));
         g.fillStyle = r >= 0 ? up : down; g.textAlign = "left";
-        g.fillText(`${r >= 0 ? "+" : ""}${Math.max(-100, r).toFixed(0)}%`, x1 + 6, y);
+        g.fillText(`${r > 0 ? "+" : ""}${r}%`, x1 + 6, y);
       }
 
       // Fill vs entry
@@ -178,7 +180,7 @@ export default function PriceChart({ candles, live, levels, side, leverage, open
     const ro = new ResizeObserver(draw);
     ro.observe(cv);
     return () => ro.disconnect();
-  }, [candles, live, levels, side, leverage, openTs, exit, height, mode, zoom, fill, minimal]);
+  }, [candles, live, levels, side, leverage, openTs, br, exit, height, mode, zoom, fill, minimal]);
 
   // The wrapper's inline-size containment keeps the canvas's pixel width (clientWidth x DPR) from ever
   // counting as a minimum width for the column. Without it, high-DPI phones ratchet the layout wider on every redraw.

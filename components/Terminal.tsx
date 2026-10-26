@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { MarketStat } from "@/lib/markets";
 import { useLivePrices } from "@/lib/live";
 import { fetchCandles, fetchMarkets } from "@/lib/client";
-import { checkDraft, fmtPct, fmtPrice, isYolo, leverageSteps, liqPrice, maxLeverage, pnlUsd, priceForReturn, sideName, THEMES, normalizeTheme, type Candle, type CardTheme, type Position, type Side } from "@/lib/position";
+import { checkDraft, CLOSE_FEE, fmtPct, fmtPrice, isYolo, leverageSteps, liqPrice, maxLeverage, OPEN_FEE, pnlUsd, priceForReturn, sideName, sizePerMargin, THEMES, normalizeTheme, type Candle, type CardTheme, type Position, type Side } from "@/lib/position";
 import { parseCall } from "@/lib/parse";
 import PositionCard from "./PositionCard";
 import CoinIcon from "./CoinIcon";
@@ -94,10 +94,10 @@ export default function Terminal() {
   const marginNum = Number(margin) || 0;
   const draft = { coin, side, leverage: lev, margin: marginNum, tp: tp ? Number(tp) : null, sl: sl ? Number(sl) : null };
   const check = useMemo(() => (price ? checkDraft(draft, price) : { errors: [], warnings: [] }), [coin, side, lev, margin, tp, sl, price]); // eslint-disable-line react-hooks/exhaustive-deps
-  const liq = price ? liqPrice({ s: side, e: price, l: lev }) : 0;
+  const liq = price ? liqPrice({ s: side, e: price, l: lev }, Date.now()) : 0;
   const fake = { s: side, e: price || 1, l: lev, m: marginNum };
-  const tpUsd = draft.tp && price ? pnlUsd(fake, draft.tp) : null;
-  const slUsd = draft.sl && price ? pnlUsd(fake, draft.sl) : null;
+  const tpUsd = draft.tp && price ? pnlUsd(fake, draft.tp, Date.now()) : null;
+  const slUsd = draft.sl && price ? pnlUsd(fake, draft.sl, Date.now()) : null;
   const rr = tpUsd != null && slUsd != null && slUsd < 0 ? tpUsd / -slUsd : null;
 
   // A return on margin as a price at the current entry. YOLO pays on a curve, so it can't be a straight line,
@@ -139,7 +139,7 @@ export default function Terminal() {
   useEffect(() => { if (livePx && previewEntry?.coin !== coin) setPreviewEntry({ coin, e: livePx, ts: Date.now() }); }, [livePx, coin, previewEntry]);
   const previewPos: Position | null = previewEntry && previewEntry.coin === coin ? {
     v: 1, c: coin, s: side, l: lev, m: marginNum || 100, e: previewEntry.e, t: draft.tp, x: draft.sl, ts: previewEntry.ts,
-    by: by || undefined, src: "web", th: theme, n: "preview",
+    by: by || undefined, src: "web", th: theme, br: 0, n: "preview", // priced like a new call: Jupiter's fees, no borrow yet
   } : null;
 
   async function open() {
@@ -240,7 +240,7 @@ export default function Terminal() {
 
           <div className="row2 stack">
             <div className="field">
-              <div className="lblrow"><label htmlFor="margin">Margin, paper USD</label><span className="num muted">size ${(marginNum * lev).toLocaleString("en-US")}</span></div>
+              <div className="lblrow"><label htmlFor="margin">Margin, paper USD</label><span className="num muted">size ${(marginNum * sizePerMargin({ s: side, e: 1, l: lev })).toLocaleString("en-US", { maximumFractionDigits: 2 })}</span></div>
               <input id="margin" inputMode="decimal" value={margin} onChange={(e) => setMargin(e.target.value)} />
               <div className="presets">{MARGIN_PRESETS.map((p) => <button key={p} type="button" aria-pressed={marginNum === p} onClick={() => setMargin(String(p))}>{p >= 1000 ? `$${p / 1000}k` : `$${p}`}</button>)}</div>
             </div>
@@ -265,7 +265,7 @@ export default function Terminal() {
             <div><dt>Entry</dt><dd>{price ? fmtPrice(price) : "…"}</dd></div>
             <div><dt>Liquidation</dt><dd className="down">{liq ? fmtPrice(liq) : "…"}</dd></div>
             <div><dt>Risk to reward</dt><dd>{rr != null ? `1 : ${rr.toFixed(2)}` : "-"}</dd></div>
-            <div><dt>Fees</dt><dd className="muted">none, it's paper</dd></div>
+            <div><dt>Fees</dt><dd className="muted">{isYolo({ l: lev }) ? "2% of a win, 0.002% to close" : `$${(marginNum * sizePerMargin({ s: side, e: 1, l: lev }) * (OPEN_FEE + CLOSE_FEE)).toFixed(2)} to open and close, plus hourly borrow`}</dd></div>
           </dl>
 
           {check.errors.map((e) => <div key={e} className="note err">{e}</div>)}

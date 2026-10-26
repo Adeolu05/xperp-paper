@@ -56,8 +56,8 @@ export default function HowItWorks({ src }: { src: string }) {
   const base = entry ? { s: 1 as const, e: entry.e, l: LEV } : null;
   const tp = base ? priceForReturn(base, 200) : null;
   const sl = base ? priceForReturn(base, -50) : null;
-  const liq = base ? liqPrice(base) : null;
-  const pos: Position | null = entry && tp && sl ? { v: 1, c: COIN, s: 1, l: LEV, m: 100, e: entry.e, t: tp, x: sl, ts: entry.ts, by: "you", src: "x", n: "how" } : null;
+  const liq = base ? liqPrice(base, Date.now()) : null;
+  const pos: Position | null = entry && tp && sl ? { v: 1, c: COIN, s: 1, l: LEV, m: 100, e: entry.e, t: tp, x: sl, ts: entry.ts, by: "you", src: "x", br: 0, n: "how" } : null;
   const n = (v: number | null) => (v == null ? "…" : fmt(v));
   const time = entry ? when(entry.ts) : "…";
   const mins = entry ? Math.max(1, Math.round((Date.now() - entry.ts) / 60_000)) : BACK;

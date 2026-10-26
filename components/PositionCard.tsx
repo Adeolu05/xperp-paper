@@ -5,8 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchCandles as getCandles } from "@/lib/client";
 import { useLivePrices, useTween } from "@/lib/live";
 import {
-  fmtAgo, fmtPct, fmtPrice, fmtUsd, liqPrice, liveOutcome, pnlPct, pnlUsd, resolveOutcome, sideName,
-  normalizeTheme, STATUS_LABEL, type Candle, type Outcome, type Position,
+  feesUsd, fmtAgo, fmtPct, fmtPrice, fmtUsd, liqPrice, liveOutcome, pnlPct, pnlUsd, resolveOutcome, sideName,
+  normalizeTheme, sizePerMargin, STATUS_LABEL, type Candle, type Outcome, type Position,
 } from "@/lib/position";
 import PriceChart from "./PriceChart";
 import CoinIcon from "./CoinIcon";
@@ -95,12 +95,17 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
     if (o.status !== "open") setOutcome(o);
   }, [price, outcome.status, p]);
 
-  const liq = useMemo(() => liqPrice(p), [p]);
   const closed = outcome.status !== "open";
+  // Borrow builds up while the call runs, which moves PnL and liquidation; a settled call reads as of its close.
+  const at = closed && outcome.exitTime ? outcome.exitTime : now;
+  const liq = liqPrice(p, at);
   const shownPrice = useTween(price);
   const refPrice = closed ? (outcome.exitPrice as number) : shownPrice;
-  const pct = refPrice != null ? pnlPct(p, refPrice) : null;
-  const usd = refPrice != null ? pnlUsd(p, refPrice) : null;
+  const pct = refPrice != null ? pnlPct(p, refPrice, at) : null;
+  const usd = refPrice != null ? pnlUsd(p, refPrice, at) : null;
+  // What Jupiter would charge: open and close fees on the size, plus borrow so far. The PnL above is already after them.
+  const fees = feesUsd(p, at);
+  const usd2 = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   const lo = p.s === 1 ? (p.x ?? liq) : (p.t ?? p.e * (1 - 1 / p.l));
   const hi = p.s === 1 ? (p.t ?? p.e * (1 + 1 / p.l)) : (p.x ?? liq);
@@ -152,6 +157,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         </div>
         <span className="sub">
           {usd == null ? "waiting for price" : `${fmtUsd(usd)} on $${p.m.toLocaleString("en-US")} ${p.rx ? "real" : "paper"}`}
+          {fees && !embed && <> · fees {usd2(fees.total)}</>}
           {!closed && price != null && <> · mark <b className={`mark ${flash ? `flash-${flash}` : ""}`}>{fmtPrice(price)}</b></>}
           {closed && <> · exit {fmtPrice(outcome.exitPrice as number)}</>}
         </span>
@@ -165,6 +171,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
           side={p.s}
           leverage={p.l}
           openTs={p.ts}
+          br={p.br}
           exit={closed && outcome.exitPrice && outcome.exitTime ? { price: outcome.exitPrice, time: outcome.exitTime } : null}
           height={embed ? undefined : draft ? draft.chartHeight ?? 260 : 240}
           mode="candles"
@@ -178,7 +185,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         <div><span className="k">Stop</span><span className={`v ${p.x ? "down" : "muted"}`}>{p.x ? fmtPrice(p.x) : "none"}</span></div>
         <div><span className="k">Liq</span><span className="v">{fmtPrice(liq)}</span></div>
         {preview
-          ? <div><span className="k">Size</span><span className="v">${(p.m * p.l).toLocaleString("en-US")}</span></div>
+          ? <div><span className="k">Size</span><span className="v">{usd2(sizePerMargin(p) * p.m)}</span></div>
           : <div><span className="k">{closed ? "Held" : "Open for"}</span><span className="v">{fmtAgo(elapsed)}</span></div>}
       </div>
 
@@ -189,7 +196,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         {actions && <a className={`act tail ${side}`} href={tailHref} target={embed && !draft ? "_blank" : undefined} rel="noreferrer"><Arrow up={p.s === 1} /><span className="lbl">Tail {side} with real money</span></a>}
         {embed && pageUrl && closed && <a className="act ghost" href={pageUrl} target="_blank" rel="noreferrer"><CopyIcon /><span className="lbl">See the full card</span></a>}
         {embed && pageUrl && <a className="cardlink" href={pageUrl} target="_blank" rel="noreferrer" aria-label="Open the live card" />}
-        {!embed && !draft && <span className="foot-note">{closed && outcome.exitTime ? `Settled ${new Date(outcome.exitTime).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} at ${fmtPrice(outcome.exitPrice as number)}` : `${p.rx ? "Real position on Jupiter" : "Paper position"}, ${feed === "off" ? "connecting" : "live"}`}{tails > 0 ? ` · tailed ${tails}×` : ""}{p.src !== "x" ? " · handle typed on the site, not verified" : ""}</span>}
+        {!embed && !draft && <span className="foot-note">{closed && outcome.exitTime ? `Settled ${new Date(outcome.exitTime).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} at ${fmtPrice(outcome.exitPrice as number)}` : `${p.rx ? "Real position on Jupiter" : "Paper position"}, ${feed === "off" ? "connecting" : "live"}`}{fees ? ` · Jupiter's fees: ${usd2(fees.open)} to open, ${usd2(fees.close)} to close, ${usd2(fees.borrow)} borrow${closed ? "" : " so far"}` : ""}{tails > 0 ? ` · tailed ${tails}×` : ""}{p.src !== "x" ? " · handle typed on the site, not verified" : ""}</span>}
       </footer>
     </article>
   );

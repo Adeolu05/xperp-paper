@@ -45,7 +45,7 @@ export default function OpenForm() {
   const price = mids[coin] ?? 0;
   const draft = { coin, side, leverage: lev, margin: Number(margin), tp: tp ? Number(tp) : null, sl: sl ? Number(sl) : null };
   const check = useMemo(() => (price ? checkDraft(draft, price) : { errors: [], warnings: [] }), [coin, side, lev, margin, tp, sl, price]); // eslint-disable-line react-hooks/exhaustive-deps
-  const liq = price ? liqPrice({ s: side, e: price, l: lev }) : 0;
+  const liq = price ? liqPrice({ s: side, e: price, l: lev }, Date.now()) : 0;
 
   function applyQuick() {
     const r = parseCall(quick);

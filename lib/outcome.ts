@@ -42,7 +42,8 @@ export async function computeOutcome(p: Position, scannedFrom?: number): Promise
   const mids = await midsP;
   const price = mids[p.c] ?? null;
   if (outcome.status === "open" && price) outcome = liveOutcome(p, price); // catches a touch between candles, and expiry with no data
-  const ref = outcome.status === "open" ? price : (outcome.exitPrice as number);
-  return { outcome, price, pnlPct: ref ? pnlPct(p, ref) : null, scanned };
+  const open = outcome.status === "open";
+  const ref = open ? price : (outcome.exitPrice as number);
+  return { outcome, price, pnlPct: ref ? pnlPct(p, ref, open ? Date.now() : (outcome.exitTime as number)) : null, scanned };
 }
 

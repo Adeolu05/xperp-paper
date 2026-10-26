@@ -32,7 +32,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ ref: strin
     id: r.stored?.id ?? null,
     verified: r.verified,
     position: r.position,
-    liquidation: liqPrice(r.position),
+    liquidation: liqPrice(r.position, outcome.exitTime ?? Date.now()),
     price,
     pnlPct,
     outcome,

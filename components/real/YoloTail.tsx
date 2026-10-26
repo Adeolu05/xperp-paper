@@ -126,7 +126,7 @@ export function YoloOpen({ callId, coin, side, callLev, sideControl, wallet, aut
   const short = bal ? Math.max(0, margin - bal.jupusd) : 0;
   const pay: Pay = payPick ?? yoloPay(bal, margin);
   const size = margin * lev;
-  const bust = price ? liqPrice({ s: side, e: price, l: lev }) : null;
+  const bust = price ? liqPrice({ s: side, e: price, l: lev }, Date.now()) : null;
   const minMargin = state?.house.minMarginUsd ?? 5;
   const blocked = !state ? null
     : state.house.paused ? "Jupiter has paused YOLO trading."
@@ -228,7 +228,7 @@ export function YoloPositions({ wallet, auth, yolo, prices }: { wallet: Connecte
       <h3 className="rt-sub">Your YOLO positions</h3>
       {positions.map((p) => {
         const price = prices[p.coin];
-        const pnl = price ? pnlUsd({ s: p.side, e: p.entry, l: p.leverage, m: p.marginUsd }, price) : null;
+        const pnl = price ? pnlUsd({ s: p.side, e: p.entry, l: p.leverage, m: p.marginUsd }, price, Date.now()) : null;
         const wait = Math.ceil((p.openedAt + CLOSE_AFTER_MS - now) / 1000);
         return (
           <div className="rt-pos" key={p.id}>

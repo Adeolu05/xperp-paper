@@ -59,10 +59,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
 
   const closed = outcome.status !== "open";
   const ref = closed ? (outcome.exitPrice as number) : price;
-  const ret = ref ? pnlPct(p, ref) : 0;
-  const ret$ = ref ? pnlUsd(p, ref) : 0;
+  const at = closed ? (outcome.exitTime as number) : Date.now();
+  const ret = ref ? pnlPct(p, ref, at) : 0;
+  const ret$ = ref ? pnlUsd(p, ref, at) : 0;
   const win = ret >= 0;
-  const liq = liqPrice(p);
+  const liq = liqPrice(p, at);
   const result = outcome.status === "open" ? "" : STATUS_LABEL[outcome.status];
 
   const logoBuf = read("public", "coins", `${baseSymbol(p.c)}.svg`);
