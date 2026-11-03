@@ -42,19 +42,24 @@ export function newNonce(): string {
   return crypto.randomBytes(5).toString("base64url");
 }
 
-/** Sign a small JSON value with the same key and format, for a server round trip the browser can't edit. */
-export function signData(v: unknown): string {
-  const body = Buffer.from(JSON.stringify(v)).toString("base64url");
+/**
+ * Sign a small JSON value for a server round trip the browser can't edit. `kind` names what the value is
+ * ("perps-ticket", "yolo-ticket"), so a token signed for one purpose is never accepted for another, and never
+ * as a position link, even though the same key signs all of them.
+ */
+export function signData(kind: string, v: unknown): string {
+  const body = Buffer.from(JSON.stringify({ k: kind, v })).toString("base64url");
   return `${body}.${mac(body)}`;
 }
 
-export function readData<T>(token: string): T | null {
+export function readData<T>(kind: string, token: string): T | null {
   const [body, sig] = token.split(".");
   if (!body || !sig) return null;
   const expected = mac(body);
   if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   try {
-    return JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as T;
+    const j = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { k?: unknown; v?: T };
+    return j && j.k === kind && j.v !== undefined ? j.v : null;
   } catch {
     return null;
   }

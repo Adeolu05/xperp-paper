@@ -27,10 +27,10 @@ const SWAP_PAD = 1.01; // swap 1% over the shortfall to cover price impact
 
 /** Build on our server, sign here, send through our server to Jupiter. */
 async function trade(auth: Auth, sign: Sign, build: Record<string, unknown>, extra: Record<string, unknown>, onSigned: () => void): Promise<Executed> {
-  const b = await api<{ tx: string; buildToken: string; positionId: string | null }>(auth, "/api/real/yolo/trade", { step: "build", ...build });
+  const b = await api<{ tx: string; buildToken: string; positionId: string | null; ticket: string }>(auth, "/api/real/yolo/trade", { step: "build", ...build, ...extra });
   const tx = await sign(b.tx);
   onSigned();
-  return api<Executed>(auth, "/api/real/yolo/trade", { step: "execute", wallet: build.wallet, tx, buildToken: b.buildToken, positionId: b.positionId, ...extra });
+  return api<Executed>(auth, "/api/real/yolo/trade", { step: "execute", wallet: build.wallet, tx, buildToken: b.buildToken, ticket: b.ticket });
 }
 
 async function swapToJupusd(sign: Sign, taker: string, from: "USDC" | "SOL", amount: bigint): Promise<void> {

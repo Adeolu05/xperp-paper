@@ -14,7 +14,7 @@ import { solana } from "@/lib/solana";
 import { resolveRef } from "@/lib/resolve";
 import { recordFill } from "@/lib/ledger";
 import { readData, signData } from "@/lib/token";
-import { buildPerpsClose, buildPerpsOpen, executePerps, PERPS_MAX_LEVERAGE, PERPS_PROGRAM_ID, PerpsApiError, perpsErrorText, type PerpsCoin } from "@/lib/jup/perpsApi";
+import { buildPerpsClose, buildPerpsOpen, executePerps, perpsPositions, PERPS_MAX_LEVERAGE, PERPS_PROGRAM_ID, PerpsApiError, perpsErrorText, type PerpsCoin } from "@/lib/jup/perpsApi";
 import { JUP_COINS } from "@/lib/jup/markets";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,20 @@ interface Body {
   step?: string; wallet?: string; action?: string; coin?: string; side?: number; leverage?: number; pay?: string; amount?: string;
   tp?: number | null; sl?: number | null; callId?: string; position?: string; tx?: string; ticket?: string;
 }
-interface Ticket { w: string; a: "open" | "close"; s: number; c: string | null; x: number }
+interface Ticket { w: string; a: "open" | "close"; s: number; c: string | null; p: string; b: number; x: number } // b: size the position had before this build
+const TICKET = "perps-ticket";
+// Programs a Jupiter Perps transaction may call. Anything else means the browser built its own transaction,
+// and our server should not be the one relaying it to Jupiter's executor.
+const ALLOWED_PROGRAMS = new Set([
+  PERPS_PROGRAM_ID,
+  "ComputeBudget111111111111111111111111111111",
+  "11111111111111111111111111111111",            // system
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", // token
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", // token-2022
+  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", // associated token
+  "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", // Jupiter swap, when paying with a token the position doesn't hold
+  "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr", // memo
+]);
 
 const bad = (error: string, status = 422) => NextResponse.json({ error }, { status });
 const isAddress = (s: unknown): s is string => typeof s === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s);
@@ -55,7 +68,7 @@ export async function POST(req: Request) {
       if (b.action === "close") {
         if (!isAddress(b.position)) return bad("Which position?");
         const built = await buildPerpsClose(b.position);
-        const ticket = signData({ w: wallet, a: "close", s: built.sizeUsd, c: null, x: Date.now() + TICKET_MS } satisfies Ticket);
+        const ticket = signData(TICKET, { w: wallet, a: "close", s: built.sizeUsd, c: null, p: built.position, b: 0, x: Date.now() + TICKET_MS } satisfies Ticket);
         return NextResponse.json({ ...built, ticket });
       }
       if (b.action !== "open") return bad("Unknown action.");
@@ -75,13 +88,15 @@ export async function POST(req: Request) {
         callId = call?.stored?.id ?? null;
       }
       const built = await buildPerpsOpen({ wallet, coin: coin as PerpsCoin, side, leverage: lev, pay: b.pay, amount: BigInt(b.amount), tp, sl });
-      const ticket = signData({ w: wallet, a: "open", s: built.sizeUsd, c: callId, x: Date.now() + TICKET_MS } satisfies Ticket);
+      // An open can add to a position that already exists; remember its size now so the fill is credited the difference.
+      const before = await perpsPositions(wallet).then((ps) => ps.find((p) => p.address === built.position)?.sizeUsd ?? 0).catch(() => 0);
+      const ticket = signData(TICKET, { w: wallet, a: "open", s: built.sizeUsd, c: callId, p: built.position, b: before, x: Date.now() + TICKET_MS } satisfies Ticket);
       return NextResponse.json({ ...built, ticket });
     }
 
     if (b.step === "execute") {
       if (typeof b.tx !== "string" || typeof b.ticket !== "string") return bad("tx and ticket required");
-      const t = readData<Ticket>(b.ticket);
+      const t = readData<Ticket>(TICKET, b.ticket);
       if (!t || t.w !== wallet) return bad("That trade wasn't built for this wallet. Start again.", 403);
       if (t.x < Date.now()) return bad("That quote expired. Open again for a fresh one.", 409);
       let tx: VersionedTransaction;
@@ -92,7 +107,15 @@ export async function POST(req: Request) {
       }
       const keys = tx.message.staticAccountKeys.map((k) => k.toBase58());
       if (keys[0] !== wallet || !tx.signatures[0]?.some((x) => x !== 0)) return bad("That transaction isn't signed by your wallet.", 403);
-      if (!tx.message.compiledInstructions.some((ix) => keys[ix.programIdIndex] === PERPS_PROGRAM_ID)) return bad("That isn't a Jupiter Perps trade.");
+      const programs = tx.message.compiledInstructions.map((ix) => keys[ix.programIdIndex]);
+      if (!programs.includes(PERPS_PROGRAM_ID)) return bad("That isn't a Jupiter Perps trade.");
+      // Programs outside the list are logged always and refused once PERPS_STRICT_PROGRAMS=1. Run
+      // scripts/perps-programs.ts against a real build first so the list is known to cover Jupiter's transactions.
+      const stranger = programs.find((p) => !ALLOWED_PROGRAMS.has(p));
+      if (stranger) {
+        console.warn(`perps execute: program ${stranger} is not on the allow-list (transaction from ${wallet})`);
+        if (process.env.PERPS_STRICT_PROGRAMS === "1") return bad("That transaction calls a program a Perps trade never needs.");
+      }
 
       const txid = await executePerps(t.a === "open" ? "increase-position" : "decrease-position", b.tx);
       const status = await landed(txid);
@@ -100,9 +123,15 @@ export async function POST(req: Request) {
       if (status === "confirmed" && t.a === "open" && t.c) {
         const call = await resolveRef(t.c).catch(() => null);
         if (call?.stored) {
+          // Record what landed, not what was quoted: the growth of the position Jupiter now reports for this
+          // wallet since the build. Capped near the quote so a stale read can't over-credit; the quote is the
+          // fallback while Jupiter's keeper is still filling the request.
+          const now = await perpsPositions(wallet).then((ps) => ps.find((p) => p.address === t.p)?.sizeUsd ?? null).catch(() => null);
+          const grew = now != null ? now - t.b : 0;
+          const sizeUsd = grew > 0 ? Math.min(grew, t.s * 1.05) : t.s;
           const fill = await recordFill({
             id: txid.slice(0, 16), callId: call.stored.id, caller: call.position.by ?? "anon", wallet,
-            venue: "jupiter", sizeUsd: t.s, venueFeeUsd: 0, feeUsd: 0, sig: txid,
+            venue: "jupiter", sizeUsd, venueFeeUsd: 0, feeUsd: 0, sig: txid,
           });
           recorded = !!fill;
         }
