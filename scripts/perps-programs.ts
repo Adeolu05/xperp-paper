@@ -15,17 +15,20 @@ const cases = [
   { coin: "ETH", side: -1, pay: "SOL", amount: 100_000_000n, label: "ETH short paid in SOL (swap into USDC)" },
 ] as const;
 
-const seen = new Set<string>();
-for (const c of cases) {
-  try {
-    const built = await buildPerpsOpen({ wallet, coin: c.coin, side: c.side, leverage: 5, pay: c.pay, amount: c.amount });
-    const tx = VersionedTransaction.deserialize(Buffer.from(built.tx, "base64"));
-    const keys = tx.message.staticAccountKeys.map((k) => k.toBase58());
-    const programs = [...new Set(tx.message.compiledInstructions.map((ix) => keys[ix.programIdIndex]))];
-    programs.forEach((p) => seen.add(p));
-    console.log(`\n${c.label}\n  ${programs.join("\n  ")}`);
-  } catch (e) {
-    console.log(`\n${c.label}\n  could not build: ${(e as Error).message}`);
+async function main() {
+  const seen = new Set<string>();
+  for (const c of cases) {
+    try {
+      const built = await buildPerpsOpen({ wallet, coin: c.coin, side: c.side, leverage: 5, pay: c.pay, amount: c.amount });
+      const tx = VersionedTransaction.deserialize(Buffer.from(built.tx, "base64"));
+      const keys = tx.message.staticAccountKeys.map((k) => k.toBase58());
+      const programs = [...new Set(tx.message.compiledInstructions.map((ix) => keys[ix.programIdIndex]))];
+      programs.forEach((p) => seen.add(p));
+      console.log(`\n${c.label}\n  ${programs.join("\n  ")}`);
+    } catch (e) {
+      console.log(`\n${c.label}\n  could not build: ${(e as Error).message}`);
+    }
   }
+  console.log(`\nAll programs seen:\n  ${[...seen].join("\n  ")}`);
 }
-console.log(`\nAll programs seen:\n  ${[...seen].join("\n  ")}`);
+main().catch((e) => { console.error(e.message ?? e); process.exit(1); });
