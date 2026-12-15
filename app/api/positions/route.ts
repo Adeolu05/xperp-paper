@@ -6,17 +6,20 @@
 //   tpPct / slPct in place of tp / sl: a return on margin in % ("tp 3x" = 200, "sl 50%" = -50), priced at the entry.
 //   { text: "Open 50x long on btc tp 90k sl 75k", by?: "coon", src?: "x", ref?: "<tweet url>" }
 //   acct: when the caller's X account was made (ms), sent by the bot; the contest keeps fresh accounts out.
+//   at + track + tk (bot only): "track" replied under someone's post. at is the post's time (ms), track its id,
+//   tk the handle that asked. The call opens at the Pyth price in the minute of the post, from our candles,
+//   so the post must be under 7 days old. One call per post: tracking it again returns the same call.
 //   real: "<signature>" marks the call as made with real money: the signed-in user's wallet must have paid for
 //   that transaction, it must have landed in the last 10 minutes, and it must call Jupiter Perps or Jupiter YOLO.
 import { NextResponse } from "next/server";
 import type { PublicKey } from "@solana/web3.js";
-import { getMarketStats, getMids, SOURCE_NAME } from "@/lib/prices";
+import { getCandles, getMarketStats, getMids, SOURCE_NAME } from "@/lib/prices";
 import { parseCall } from "@/lib/parse";
 import { cached } from "@/lib/cache";
-import { checkDraft, normalizeTheme, liqPrice, priceForReturn, fmtPct, sideName, type Position, type Side } from "@/lib/position";
+import { EXPIRY_MS, checkDraft, normalizeTheme, liqPrice, priceForReturn, fmtPct, sideName, type Position, type Side } from "@/lib/position";
 import { newNonce, signPosition } from "@/lib/token";
 import { baseUrl } from "@/lib/url";
-import { saveAccountCreated, savePosition } from "@/lib/store";
+import { claimTrack, saveAccountCreated, savePosition, trackedFrom } from "@/lib/store";
 import { inContest } from "@/lib/contest";
 import { contestNote } from "@/lib/contestBoard";
 import { clientIp, isBotRequest } from "@/lib/auth";
@@ -93,6 +96,22 @@ export async function POST(req: Request) {
   }
   const margin = Number(body.margin ?? 100);
 
+  // Tracking someone's post: bot only, and the post's own time sets the entry.
+  let trackAt: number | null = null, trackPost: string | undefined, tk: string | undefined;
+  if (body.at !== undefined || body.track !== undefined || body.tk !== undefined) {
+    if (!isBot) return NextResponse.json({ error: "Tracking is done by the bot." }, { status: 403 });
+    const at = Number(body.at);
+    trackPost = typeof body.track === "string" && /^\d{1,25}$/.test(body.track) ? body.track : undefined;
+    tk = typeof body.tk === "string" ? body.tk.replace(/[^\w]/g, "").slice(0, 32) || undefined : undefined;
+    if (!Number.isFinite(at) || !trackPost || !tk) return NextResponse.json({ error: "Tracking needs the post's time, id and who asked." }, { status: 400 });
+    if (at > Date.now() + 60_000) return NextResponse.json({ error: "That post is from the future." }, { status: 422 });
+    // Calls run 7 days, and that's also how far back our 1-minute prices go.
+    if (Date.now() - at > EXPIRY_MS) return NextResponse.json({ error: "That post is more than 7 days old, past how long a call runs." }, { status: 422 });
+    const had = await trackedFrom(trackPost);
+    if (had) return NextResponse.json({ id: had, url: `${await baseUrl()}/p/${had}`, existing: true });
+    trackAt = at;
+  }
+
   const br = borrowRate(coin, side); // cached, and falls back to the last quoted rates, so it never fails the open
   let mids: Record<string, number>;
   try {
@@ -100,7 +119,15 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: `Couldn't get a ${SOURCE_NAME} price. Try again.` }, { status: 502 });
   }
-  const price = mids[coin];
+  let price = mids[coin];
+  if (price && trackAt != null) {
+    // The Pyth price in the minute the post went out: that minute's opening price, from our own candles.
+    const m = Math.floor(trackAt / 60_000) * 60_000;
+    const bars = await getCandles(coin, m, m + 60_000, "1m").catch(() => []);
+    const bar = bars.find((b) => b.t === m);
+    if (!bar) return NextResponse.json({ error: `No ${SOURCE_NAME} price recorded for ${coin} at the time of that post.` }, { status: 422 });
+    price = bar.o;
+  }
   if (!price) return NextResponse.json({ error: `No ${SOURCE_NAME} price for ${coin}, so it can't be traded here.` }, { status: 422 });
 
   // "tp 3x", "sl 50%": priced from the entry this position gets, so the return is exact.
@@ -133,13 +160,14 @@ export async function POST(req: Request) {
     e: price,
     t: tp,
     x: sl,
-    ts: Date.now(),
+    ts: trackAt ?? Date.now(),
     by,
     src: body.src === "x" ? "x" : "web",
     ref: typeof body.ref === "string" && /^https:\/\/(x|twitter)\.com\/[\w]+\/status\/\d+$/.test(body.ref) ? body.ref : undefined,
     tl: typeof body.tail === "string" && body.tail.length <= 400 ? body.tail : undefined,
     th: normalizeTheme(body.theme),
     rx,
+    tk,
     br: await br,
     n: newNonce(),
   };
@@ -148,9 +176,10 @@ export async function POST(req: Request) {
   const base = await baseUrl();
   const stored = await savePosition(token, position).catch(() => null);
   const ref = stored ? stored.id : token;
+  if (stored && trackPost) await claimTrack(trackPost, stored.id).catch(() => {});
   // A bot call during the contest: remember the account's age, and tell the bot where the caller stands.
   let contest: string | undefined;
-  if (isBot && position.src === "x" && by) {
+  if (isBot && position.src === "x" && by && !tk) {
     const acct = Number(body.acct);
     if (acct > 0) await saveAccountCreated(by, acct).catch(() => {});
     if (stored && inContest(position.ts)) contest = await contestNote(by, stored.id).catch(() => undefined);

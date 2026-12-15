@@ -7,6 +7,8 @@
 //     "tail" as a reply under a call answers with the card's tail link: tailing is real money, from the
 //     tailer's own wallet on the card page, so the bot opens nothing for it.
 //     "close" settles the replier's latest open call at market.
+//     "track" as a reply under anyone's trade post scores that post as a call: it opens at the Pyth price
+//     in the minute it was posted, and settles like any other call (the result reply lands under "track").
 //  4. Every OUTCOME_CHECK_SECONDS: ask the web app for open positions that came from X,
 //     and when one has closed (tp / sl / liq) reply once more in the thread, with the PnL card
 //     image (bot/card.ts). The "close" reply gets the card too.
@@ -110,8 +112,10 @@ async function pollMentions() {
     const handle = users.get(t.author_id!) ?? "someone";
     // Someone sharing a card link while mentioning us isn't a new call.
     const tailM = t.text.replace(/@\w+/g, " ").trim().match(/^tail\s*[.!]?$/i);
+    const trackM = t.text.replace(/@\w+/g, " ").trim().match(/^track\s*(?:this|it|that)?\s*[.!]?$/i);
     const parent = t.referenced_tweets?.find((r) => r.type === "replied_to" || r.type === "quoted")?.id;
     if (t.text.includes(new URL(BASE).host)) { log(`skip share from @${handle}`); }
+    else if (trackM && parent) await handleTrack(t.id, handle, parent).catch((e) => log("track error", t.id, e?.message ?? e));
     else if (tailM && parent) await handleTail(t.id, handle, parent).catch((e) => log("tail error", t.id, e?.message ?? e));
     else if (/\bclose\b/i.test(t.text) && !/\b(long|short|buy|sell)\b/i.test(t.text)) await handleClose(t.id, handle).catch((e) => log("close error", t.id, e?.message ?? e));
     else await handleCall(t.id, handle, t.text, made.get(t.author_id!)).catch((e) => log("handle error", t.id, e?.message ?? e));
@@ -219,6 +223,47 @@ async function handleTail(tweetId: string, handle: string, parentId: string) {
   const who = p.by ? `@${p.by}'s` : "this";
   await post(`@${handle} tail ${who} ${p.s === 1 ? "LONG" : "SHORT"} ${p.c} ${p.l}x with real money on Jupiter, from your own wallet. Same setup, you pick the amount:\n${BASE}/p/${it.id}#tail`, tweetId);
   log(`tail link for @${handle} of ${it.id}`);
+}
+
+// "@xPerpBot track" under someone's post: score that post as a call from the moment it went out.
+// The poster didn't ask for this, so the reply names them without an @, and the call never ranks (tk).
+const trackLog = new Map<string, number[]>();
+async function handleTrack(tweetId: string, handle: string, parentId: string) {
+  // Each track costs an X read and a post: 5 an hour per account, quietly ignored past that.
+  const now = Date.now(), key = handle.toLowerCase();
+  const recent = (trackLog.get(key) ?? []).filter((t) => now - t < 3_600_000);
+  if (recent.length >= 5) { log(`track limit for @${handle}`); return; }
+  trackLog.set(key, [...recent, now]);
+  const res = await x.v2.singleTweet(parentId, { "tweet.fields": ["created_at", "author_id", "note_tweet"], expansions: ["author_id"], "user.fields": ["username"] });
+  const parent = res.data;
+  const author = res.includes?.users?.find((u) => u.id === parent?.author_id)?.username;
+  if (!parent || !author || !parent.created_at) { await post(`@${handle} I can't read that post.`, tweetId); return; }
+  if (parent.author_id === state.botId) { await post(`@${handle} reply "track" under a trader's post, not under mine.`, tweetId); return; }
+  const text = (parent as { note_tweet?: { text?: string } }).note_tweet?.text ?? parent.text;
+  const read = await readWithAi(text).catch(() => null);
+  if (read === "skip") { await post(`@${handle} that post isn't a trade call, so there's nothing to track.`, tweetId); return; }
+  const r = await fetch(`${BASE}/api/positions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+    body: JSON.stringify({ ...(read ? read.order : { text }), by: author, src: "x", ref: `https://x.com/${author}/status/${parentId}`, margin: 100, at: Date.parse(parent.created_at), track: parentId, tk: handle }),
+  });
+  const j = (await r.json()) as { url?: string; id?: string; error?: string; existing?: boolean; position?: { c: string; s: 1 | -1; l: number; e: number; t: number | null; x: number | null }; liquidation?: number };
+  if (!r.ok && r.status !== 422) { log(`api ${r.status} on track by @${handle}: ${j.error ?? ""}`); return; }
+  if (j.existing) { await post(`@${handle} already tracking that post:\n${j.url}`, tweetId); return; }
+  if (!r.ok || !j.position) { await post(`@${handle} couldn't score that post. ${j.error ?? ""}`.trim(), tweetId); return; }
+  const p = j.position;
+  const when = new Date(parent.created_at).toISOString().slice(0, 16).replace("T", " ");
+  const head = [
+    `@${handle} tracking ${author}'s call from ${when} UTC: ${p.s === 1 ? "LONG" : "SHORT"} ${p.c} ${p.l}x`,
+    `Entry ${fmt(p.e)} (Pyth price when it was posted) · TP ${p.t ? fmt(p.t) : "none"} · SL ${p.x ? fmt(p.x) : "none"}`,
+  ];
+  const replyId = await post(fit(head, ["I'll reply here when it settles."], j.url!), tweetId);
+  if (j.id && replyId) await fetch(`${BASE}/api/positions/${j.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+    body: JSON.stringify({ tweetId, replyId }),
+  }).catch(() => {});
+  log(`track by @${handle} of ${author}/${parentId} → ${j.url}`);
 }
 
 // "@xPerpBot close" settles the caller's most recent open call at the current mark.

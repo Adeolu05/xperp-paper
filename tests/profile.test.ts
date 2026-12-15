@@ -41,3 +41,12 @@ test("computeStats: ranking score caps each call, counts verified vs web", () =>
   assert.equal(s.totalReturn, 900 - 50 + 30);
   assert.equal(s.verified, 1); assert.equal(s.web, 2);
 });
+
+test("isVerified: bot calls rank, tracked calls and web calls don't", async () => {
+  const { isVerified } = await import("../lib/stats.ts");
+  const x = mk(1, "SOL", 1, 10, "tp", 50);
+  x.position.src = "x";
+  assert.equal(isVerified(x), true);
+  assert.equal(isVerified({ ...x, position: { ...x.position, tk: "someone" } }), false);
+  assert.equal(isVerified(mk(2, "SOL", 1, 10, "tp", 50)), false);
+});

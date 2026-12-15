@@ -25,6 +25,7 @@ export interface Position {
   ref?: string; // tweet URL when opened from X
   tl?: string; // id/token of the position this one tails (copy-trade)
   fd?: 1; // set when this position fades (takes the other side of) `tl`
+  tk?: string; // tracked: someone else (this handle) replied "track" under the caller's post, so it opened at that post's time. Never ranks.
   th?: CardTheme; // card theme chosen by the caller
   rx?: string; // signature of the real open on Jupiter this call was made with, checked on-chain before signing
   br?: number; // Jupiter's hourly borrow rate (a fraction of size) when the call opened; calls that carry it pay Jupiter's fees

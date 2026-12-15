@@ -140,3 +140,15 @@ export async function accountsCreated(handles: string[]): Promise<Record<string,
   handles.forEach((h, i) => { const n = Number(raws[i]); if (n > 0) out[h.toLowerCase()] = n; });
   return out;
 }
+
+/** The call already tracked from this post, if any. "track" twice under one post gives the same call. */
+export async function trackedFrom(postId: string): Promise<string | null> {
+  if (!storeEnabled()) return null;
+  return cmd<string | null>("GET", `track:${postId}`).catch(() => null);
+}
+
+/** Claim a post for tracking. False when another call already holds it. */
+export async function claimTrack(postId: string, id: string): Promise<boolean> {
+  if (!storeEnabled()) return true;
+  return (await cmd<string | null>("SET", `track:${postId}`, id, "NX")) === "OK";
+}

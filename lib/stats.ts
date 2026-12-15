@@ -37,7 +37,8 @@ export interface ProfileStats {
 }
 
 export const CAP = 200;
-export const isVerified = (r: CallRow) => r.position.src === "x";
+// Tracked calls are the caller's real post, but someone else chose which ones to track, so they never rank.
+export const isVerified = (r: CallRow) => r.position.src === "x" && !r.position.tk;
 
 export function computeStats(handle: string, rows: CallRow[]): ProfileStats {
   const closed = rows.filter((r) => r.status !== "open" && r.pnlPct != null);

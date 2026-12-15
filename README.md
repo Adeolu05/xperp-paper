@@ -22,6 +22,7 @@ Runs on Railway: the `web` service builds from the root `Dockerfile`, the `bot` 
 - **Terminal** (`/`): market strip with 24h change, high and low from the candles we record; searchable market picker (every MagicBlock feed with a live price); candlestick chart with 1m–1d timeframes and your draft TP/SL/liq drawn live; order ticket with leverage/margin presets, TP/SL % helpers, est. PnL at each level and risk/reward; recent-calls and your-calls tables.
 - **Card** (`/p/:ref`): live 1-minute candles that keep forming from streamed ticks, PnL flash, levels bar, **Tail** button.
 - **Embed** (`/embed/:ref`): the same card sized for X's player frame (zoomed candles, far levels pinned to the edges).
+- **Track**: reply `@xPerpBot track` under anyone's trade post (under 7 days old). The bot scores that post as a call from the Pyth price in the minute it went out, settles it like any other call and replies under the "track" with the result. One call per post; the call carries `tk` (who tracked it), shows a "tracked" tag and never ranks, since the tracker picked which posts to score.
 - **Tail**: `/?tail=<ref>` opens the terminal pre-filled with that call's market, side, leverage, TP and SL. The new position carries `tl` (tail of). Paper today; the same button becomes real-money copy via Hyperliquid Builder Codes later.
 - **Bot** (`bot/`): `@xPerpBot` worker, see below.
 - **Store** (optional): Redis (`REDIS_URL`, or Upstash over REST) for short links (`/p/aB3xZ9k`), the public feed and per-caller history. Without it everything still works with long signed links.

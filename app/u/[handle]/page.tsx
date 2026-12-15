@@ -115,7 +115,7 @@ export default async function Profile({ params }: Props) {
                         <td><span className={`side ${sideName(r.position.s)}`}>{sideName(r.position.s).toUpperCase()} {r.position.l}x</span></td>
                         <td className={`num ${pctClass(r.pnlPct)}`}><b>{r.pnlPct == null ? "…" : fmtPct(r.pnlPct)}</b></td>
                         <td><span className={`status ${r.status}`}>{STATUS_LABEL[r.status]}</span></td>
-                        <td>{isVerified(r) ? (r.position.ref ? <a className="src x" href={r.position.ref} target="_blank" rel="noreferrer">X</a> : <span className="src x">X</span>) : <span className="src web">web</span>}</td>
+                        <td>{r.position.tk ? (r.position.ref ? <a className="src x" href={r.position.ref} target="_blank" rel="noreferrer" title={`Tracked by @${r.position.tk}, doesn't rank`}>tracked</a> : <span className="src x">tracked</span>) : isVerified(r) ? (r.position.ref ? <a className="src x" href={r.position.ref} target="_blank" rel="noreferrer">X</a> : <span className="src x">X</span>) : <span className="src web">web</span>}</td>
                         <td className="num muted">{fmtAgo(Date.now() - r.position.ts)}</td>
                         <td className="num">{fmtPrice(r.position.e)}</td>
                         <td className="num">{r.exitPrice ? fmtPrice(r.exitPrice) : r.markPrice ? fmtPrice(r.markPrice) : "…"}</td>

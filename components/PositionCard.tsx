@@ -134,6 +134,7 @@ export default function PositionCard({ position: p, embed = false, pageUrl, shar
         <span className="brandmark"><img src="/brand/mark.svg" alt="" width={20} height={20} />xperp</span>
         <span className="card-chips">
           {p.tl && <span className="tailtag">{p.fd ? "fade" : "tail"}</span>}
+          {p.tk && <span className="tailtag" title={`@${p.tk} replied "track" under this post, so it was scored from the moment it went out. Tracked calls don't rank.`}>tracked</span>}
           {p.src === "x"
             ? (p.ref ? <a className="src x" href={p.ref} target="_blank" rel="noreferrer" title="Opened by the bot from this tweet">on X</a> : <span className="src x">on X</span>)
             : <span className="src web" title="Opened on the website with a typed handle. Not verified.">via web</span>}
