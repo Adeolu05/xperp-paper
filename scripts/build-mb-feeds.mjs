@@ -5,11 +5,12 @@
 // Account address: PDA of ["price_feed", "pyth-lazer", "<lazer id>"] under the oracle program.
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { PublicKey } from "@solana/web3.js";
 
 const LIST = "https://raw.githubusercontent.com/magicblock-labs/real-time-pricing-oracle/main/pyth_lazer_list.json";
 const PROGRAM = new PublicKey("PriCems5tHihc6UDXDjzjeawomAwBduWMGAi8ZUjppd");
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const list = await (await fetch(LIST)).json();
 const rows = [];

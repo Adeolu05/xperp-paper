@@ -5,7 +5,8 @@
 // lettered badge at render time. public/coins is generated, not committed.
 import fs from "node:fs";
 import path from "node:path";
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+import { fileURLToPath } from "node:url";
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.join(root, "public", "coins");
 
 const found = new Map();
