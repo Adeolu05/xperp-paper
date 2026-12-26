@@ -13,7 +13,13 @@ npm run dev                     # http://localhost:3000
 npm test                        # position math + tweet parser
 ```
 
-Runs on Railway: the `web` service builds from the root `Dockerfile`, the `bot` service from `bot/Dockerfile`, and a Redis service holds the data. On `web` set `POSITION_SECRET`, `NEXT_PUBLIC_BASE_URL` (its public URL), `PORT=8080`, `REDIS_URL=${{Redis.REDIS_URL}}` and `BOT_SECRET=${{bot.BOT_SECRET}}`. Deploy with `railway up --service web` from the repo root.
+Runs on Fly: three apps (web, bot, Redis), set up by `scripts/fly-setup.sh`, deploy commands at the top of each `fly.toml`.
+
+To run your own copy under another name, on your own Fly account and X bot, use `node scripts/own-copy.mjs init`, then `check`, `setup` and `deploy`. It works in PowerShell. The bot starts in dry run and posts nothing until you set `DRY_RUN=0`.
+
+After changing dependencies, run `npm ci` without flags before pushing: that is what the Docker image runs, and it fails when `package-lock.json` was made with `--legacy-peer-deps`.
+
+It also runs on Railway: the `web` service builds from the root `Dockerfile`, the `bot` service from `bot/Dockerfile`, and a Redis service holds the data. On `web` set `POSITION_SECRET`, `NEXT_PUBLIC_BASE_URL` (its public URL), `PORT=8080`, `REDIS_URL=${{Redis.REDIS_URL}}` and `BOT_SECRET=${{bot.BOT_SECRET}}`. Deploy with `railway up --service web` from the repo root.
 
 `MOCK_PRICES=1` serves fixed prices for offline dev. Never set it in production.
 

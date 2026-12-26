@@ -5,7 +5,8 @@ import { SOURCE_NAME as SRC } from "@/lib/prices";
 
 const SITE = (process.env.NEXT_PUBLIC_BASE_URL ?? "https://xperp.app").replace(/\/$/, "");
 const TITLE = "xPerp: trading calls with receipts";
-const DESC = `Tweet a long or short at @xPerpBot. It opens the call at the live ${SRC} price and replies with a card that stays live inside X, with PnL, target, stop and a Tail button.`;
+const BOT = process.env.NEXT_PUBLIC_BOT_HANDLE ?? "xPerpBot";
+const DESC = `Tweet a long or short at @${BOT}. It opens the call at the live ${SRC} price and replies with a card that stays live inside X, with PnL, target, stop and a Tail button.`;
 
 // Defaults for every page. Call pages and profiles override the image with their own.
 export const metadata: Metadata = {

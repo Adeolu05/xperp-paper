@@ -9,3 +9,5 @@ bot/state.json
 bot/dry-cards
 bot/node_modules
 public/coins
+# written by scripts/own-copy.mjs
+fly.own.toml

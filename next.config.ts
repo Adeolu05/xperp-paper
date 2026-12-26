@@ -1,5 +1,11 @@
 import type { NextConfig } from "next";
 
+// The one public address, from the same variable every page uses. A copy on another domain redirects to itself.
+const SITE = (process.env.NEXT_PUBLIC_BASE_URL ?? "https://xperp.app").replace(/\/$/, "");
+const HOST = new URL(SITE).hostname;
+// xperp.app also owns its Fly hostname. localhost and *.fly.dev addresses have no www.
+const ALIASES = HOST === "xperp.app" ? ["www.xperp.app", "xperp.fly.dev"] : HOST === "localhost" || HOST.endsWith(".fly.dev") ? [] : [`www.${HOST}`];
+
 const nextConfig: NextConfig = {
   // The share-image routes read fonts, the mark and coin logos from disk; make sure they ship with them.
   outputFileTracingIncludes: {
@@ -11,12 +17,12 @@ const nextConfig: NextConfig = {
   // this adds Telegram, iMessage, Signal and generic preview bots.
   htmlLimitedBots:
     /[\w-]+-Google|Google-[\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight|TelegramBot|Signal|Mastodon|Bluesky|Embedly|Iframely|curl/i,
-  // xperp.app is the one address: www and the Fly hostname send people there, path and query kept.
+  // Other hostnames send people to the one address, path and query kept.
   async redirects() {
-    return ["www.xperp.app", "xperp.fly.dev"].map((host) => ({
+    return ALIASES.map((host) => ({
       source: "/:path*",
       has: [{ type: "host" as const, value: host }],
-      destination: "https://xperp.app/:path*",
+      destination: `${SITE}/:path*`,
       permanent: true,
     }));
   },

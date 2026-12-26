@@ -181,7 +181,7 @@ export default function Terminal() {
             <label htmlFor="quick" className="muted" style={{ fontSize: 12 }}>Type it the way you'd tweet it</label>
             <input id="quick" className="bigin" placeholder={`long ${coin} 20x tp … sl …`} value={quick} onChange={(e) => setQuick(e.target.value)} autoComplete="off" spellCheck={false} />
             <div className={`reads${parsed && "error" in parsed ? " bad" : ""}`} aria-live="polite">
-              {!parsed ? <>Or set it up below. The bot reads the same words: <b>@xPerpBot long BTC 20x tp 90k sl 75k</b></> :
+              {!parsed ? <>Or set it up below. The bot reads the same words: <b>@{BOT_HANDLE} long BTC 20x tp 90k sl 75k</b></> :
                 "error" in parsed ? parsed.error :
                 <>Reads as <b>{sideWord} {coin} {lev}x</b>{draft.tp ? <> · target <b>{fmtPrice(draft.tp)}</b></> : null}{draft.sl ? <> · stop <b>{fmtPrice(draft.sl)}</b></> : null}</>}
             </div>

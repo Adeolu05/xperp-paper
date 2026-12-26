@@ -19,7 +19,7 @@ export const W = 1200, H = 800;
 export const ART_BOX: [number, number] = [560, 728];
 
 const BOT = process.env.NEXT_PUBLIC_BOT_HANDLE ?? "xPerpBot";
-const SITE = "xperp.app";
+const SITE = (process.env.NEXT_PUBLIC_BASE_URL ?? "https://xperp.app").replace(/^https?:\/\//, "").replace(/\/$/, "");
 
 export interface ClosedCall {
   coin: string;
