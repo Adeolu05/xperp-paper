@@ -84,6 +84,9 @@ export async function getPosition(id: string): Promise<Stored | null> {
 export async function updatePosition(rec: Stored): Promise<void> {
   if (!storeEnabled()) return;
   await cmd("SET", `pos:${rec.id}`, JSON.stringify(rec));
+  // A call from X owes its caller a result reply. Whoever settles it first (the bot, or a visitor opening a
+  // profile), it waits in "due" until the bot says it has posted.
+  if (rec.closed && rec.position.src === "x" && rec.tweetId) await cmd(rec.closed.notified ? "SREM" : "SADD", "due", rec.id);
   if (rec.closed) await cmd("SREM", "open", rec.id);
   // So a reply of "tail" under either tweet can find the call.
   if (rec.tweetId) await cmd("SET", `tweet:${rec.tweetId}`, rec.id).catch(() => {});
@@ -113,6 +116,12 @@ export async function callers(): Promise<string[]> {
 export async function openIds(): Promise<string[]> {
   if (!storeEnabled()) return [];
   return cmd<string[]>("SMEMBERS", "open");
+}
+
+/** Settled calls from X whose result hasn't been posted yet. */
+export async function dueIds(): Promise<string[]> {
+  if (!storeEnabled()) return [];
+  return cmd<string[]>("SMEMBERS", "due");
 }
 
 export async function tailCount(id: string): Promise<number> {

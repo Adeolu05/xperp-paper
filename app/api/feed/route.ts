@@ -1,6 +1,7 @@
-// GET /api/feed?by=handle&n=30 -> recent positions (needs the store). Also ?open=1 for the bot.
+// GET /api/feed?by=handle&n=30 -> recent positions (needs the store). ?open=1 for open calls.
+// GET /api/feed?due=1 -> for the bot: every call from X that is open, or settled with its result not posted yet.
 import { NextResponse } from "next/server";
-import { byTweetId, getMany, listIds, openIds, storeEnabled, type Stored } from "@/lib/store";
+import { byTweetId, dueIds, getMany, listIds, openIds, storeEnabled, type Stored } from "@/lib/store";
 import { liqPrice } from "@/lib/position";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,10 @@ export async function GET(req: Request) {
   if (tweet) {
     const s = /^\d{1,25}$/.test(tweet) ? await byTweetId(tweet) : null;
     return NextResponse.json({ enabled: true, items: s ? [{ id: s.id, position: s.position, liquidation: liqOf(s), closed: s.closed ?? null, tweetId: s.tweetId ?? null, replyId: s.replyId ?? null }] : [] });
+  }
+  if (u.searchParams.get("due")) {
+    const calls = await getMany([...new Set([...(await dueIds()), ...(await openIds())])]);
+    return NextResponse.json({ enabled: true, items: calls.filter((s) => s.position.src === "x" && s.tweetId && !s.closed?.notified).map((s) => ({ id: s.id, position: s.position, tweetId: s.tweetId })) });
   }
   const by = u.searchParams.get("by")?.toLowerCase().replace(/[^\w]/g, "");
   const n = Math.min(100, Number(u.searchParams.get("n") ?? 30));

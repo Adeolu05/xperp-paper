@@ -7,6 +7,9 @@ import PositionCard from "@/components/PositionCard";
 import { fmtAgo, fmtPct, fmtPrice, sideName, STATUS_LABEL } from "@/lib/position";
 import { computeOutcome } from "@/lib/outcome";
 import ShareBox from "@/components/ShareBox";
+import AutopsyBox from "@/components/AutopsyBox";
+import { getAutopsy } from "@/lib/autopsies";
+import { autopsyLine, type Settled } from "@/lib/autopsy";
 import CallRail, { type RailData } from "@/components/CallRail";
 import { computeStats, loadCalls } from "@/lib/profile";
 import { getMany, openIds, storeEnabled } from "@/lib/store";
@@ -48,13 +51,15 @@ export default async function PositionPage({ params }: Props) {
   const tails = r.stored ? await tailCount(r.stored.id) : 0;
   const p = r.position;
   // Settled state for the card and the share text (stored result wins; otherwise check the candles).
-  let settled = r.stored?.closed ? { status: r.stored.closed.status, exitPrice: r.stored.closed.exitPrice, exitTime: r.stored.closed.exitTime, pnlPct: r.stored.closed.pnlPct } : null;
+  let settled: Settled | null = r.stored?.closed ? { status: r.stored.closed.status, exitPrice: r.stored.closed.exitPrice, exitTime: r.stored.closed.exitTime, pnlPct: r.stored.closed.pnlPct } : null;
   if (!settled) {
     try { const o = await computeOutcome(p, r.stored?.scanned); if (o.outcome.status !== "open") settled = { status: o.outcome.status, exitPrice: o.outcome.exitPrice as number, exitTime: o.outcome.exitTime as number, pnlPct: o.pnlPct as number }; } catch {}
   }
+  // Kept only once the result itself is saved: until then the exit can still shift by a tick.
+  const post = settled ? await getAutopsy(r.stored?.closed ? r.stored.id : null, p, settled) : null;
   const who = p.by ? `@${p.by}` : "A";
   const tweet = settled
-    ? `${who} ${sideName(p.s)} ${p.c} ${p.l}x from ${fmtPrice(p.e)} → ${STATUS_LABEL[settled.status].toLowerCase()}, ${fmtPct(settled.pnlPct)} in ${fmtAgo(settled.exitTime - p.ts)}`
+    ? `${who} ${sideName(p.s)} ${p.c} ${p.l}x from ${fmtPrice(p.e)} → ${STATUS_LABEL[settled.status].toLowerCase()}, ${fmtPct(settled.pnlPct)} in ${fmtAgo(settled.exitTime - p.ts)}${post ? `. ${autopsyLine(p, post, settled)}` : ""}`
     : `${who} ${sideName(p.s)} ${p.c} ${p.l}x from ${fmtPrice(p.e)}${p.t ? `, target ${fmtPrice(p.t)}` : ""}${p.x ? `, stop ${fmtPrice(p.x)}` : ""}. Live PnL:`;
 
   // Rail context (needs the store): the caller's record and other open calls, and this market's other open calls.
@@ -81,6 +86,7 @@ export default async function PositionPage({ params }: Props) {
       <div className="callgrid">
         <div className="callmain">
           <PositionCard position={r.position} shareRef={token} tails={tails} settled={settled} />
+          {post && settled && <AutopsyBox p={p} a={post} end={settled} />}
           <ShareBox url={url} tweet={tweet} storeId={r.stored?.id ?? null} settled={!!settled} />
           {r.stored && <TailReal callId={r.stored.id} coin={p.c} side={p.s} leverage={p.l} tp={p.t} sl={p.x} by={p.by} settled={!!settled} />}
         </div>

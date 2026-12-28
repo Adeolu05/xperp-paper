@@ -271,6 +271,11 @@ async function handleClose(tweetId: string, handle: string) {
   const feed = (await (await fetch(`${BASE}/api/feed?by=${encodeURIComponent(handle)}&open=1&n=5`)).json()) as { items: { id: string; position: { c: string; s: 1 | -1; l: number } }[] };
   const it = feed.items?.[0];
   if (!it) { await post(`@${handle} nothing open under your handle right now.`, tweetId); return; }
+  closing.add(it.id); // so the outcome check doesn't post the same result
+  try { await closeAndReply(tweetId, handle, it); } finally { closing.delete(it.id); }
+}
+
+async function closeAndReply(tweetId: string, handle: string, it: { id: string; position: { c: string; s: 1 | -1; l: number } }) {
   const r = await fetch(`${BASE}/api/positions/${it.id}/close`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` }, body: JSON.stringify({ by: handle }) });
   const j = (await r.json()) as { outcome?: { status: string; exitPrice: number; pnlPct: number }; error?: string };
   if (!r.ok && r.status !== 422 && r.status !== 404) { log(`api ${r.status} on close by @${handle}: ${j.error ?? ""}`); return; }
@@ -278,31 +283,56 @@ async function handleClose(tweetId: string, handle: string) {
   const o = j.outcome;
   const png = await fetchCard(BASE, it.id, log);
   await post(`@${handle} closed ${it.position.s === 1 ? "long" : "short"} ${it.position.c} ${it.position.l}x at ${fmt(o.exitPrice)} (${o.pnlPct >= 0 ? "+" : ""}${o.pnlPct.toFixed(1)}%)\n${BASE}/p/${it.id}`, tweetId, png && { name: it.id, png });
-  if (!DRY) await fetch(`${BASE}/api/positions/${it.id}`, { method: "PATCH", headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` }, body: JSON.stringify({ notified: true }) }).catch(() => {});
+  posted.add(it.id);
+  if (!DRY) await markNotified(it.id);
   log(`closed ${it.id} for @${handle}`);
 }
 
+const closing = new Set<string>();             // calls handleClose is replying about right now
+const failedPosts = new Map<string, number>(); // result replies X refused, by call
+const posted = new Set<string>();              // results already out, in case saving that fails: never post one twice
+
 async function checkOutcomes() {
-  const r = await fetch(`${BASE}/api/feed?open=1`);
-  const j = (await r.json()) as { enabled: boolean; items: { id: string; position: { src: string; by?: string; c: string; s: 1 | -1; l: number }; tweetId: string | null }[] };
+  const r = await fetch(`${BASE}/api/feed?due=1`);
+  const j = (await r.json()) as { enabled: boolean; items: DueCall[] };
   if (!j.enabled) return;
   for (const it of j.items) {
-    if (it.position.src !== "x" || !it.tweetId) continue;
-    const o = (await (await fetch(`${BASE}/api/positions/${it.id}`)).json()) as { outcome: { status: string; exitPrice?: number }; pnlPct: number | null; notified: boolean };
-    if (o.outcome.status === "open" || o.notified) continue;
-    const p = it.position;
-    const word = ({ tp: "✅ TARGET HIT", sl: "🛑 STOPPED OUT", liq: "💀 LIQUIDATED", closed: "⏹ CLOSED" } as Record<string, string>)[o.outcome.status] ?? o.outcome.status.toUpperCase();
-    const text = `${word}: @${p.by} ${p.s === 1 ? "long" : "short"} ${p.c} ${p.l}x closed at ${fmt(o.outcome.exitPrice ?? 0)} (${o.pnlPct! >= 0 ? "+" : ""}${o.pnlPct!.toFixed(1)}%)\n${BASE}/p/${it.id}`;
-    const png = await fetchCard(BASE, it.id, log);
-    await post(text, it.tweetId, png && { name: it.id, png });
-    // In a dry run nothing was posted, so leave it un-notified for the real bot to announce.
-    if (!DRY) await fetch(`${BASE}/api/positions/${it.id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
-      body: JSON.stringify({ notified: true }),
-    }).catch(() => {});
-    log(`closed ${it.id}: ${word}`);
+    if (posted.has(it.id)) { if (!DRY) await markNotified(it.id); continue; }
+    if (closing.has(it.id)) continue;
+    // One call that can't be posted (its tweet was deleted, X is having a moment) must not hold up the rest.
+    try { await announce(it); } catch (e) {
+      const n = (failedPosts.get(it.id) ?? 0) + 1;
+      failedPosts.set(it.id, n);
+      log(`result of ${it.id} not posted (try ${n}): ${e instanceof Error ? e.message : e}`);
+      if (n >= 5) { await markNotified(it.id); failedPosts.delete(it.id); log(`giving up on ${it.id}`); }
+    }
   }
+}
+
+type DueCall = { id: string; position: { src: string; by?: string; tk?: string; c: string; s: 1 | -1; l: number }; tweetId: string | null };
+async function announce(it: DueCall) {
+  if (it.position.src !== "x" || !it.tweetId) return;
+  const o = (await (await fetch(`${BASE}/api/positions/${it.id}`)).json()) as { outcome: { status: string; exitPrice?: number }; pnlPct: number | null; notified: boolean; autopsyLine?: string | null };
+  if (o.outcome.status === "open" || o.notified || closing.has(it.id)) return;
+  const p = it.position;
+  const word = ({ tp: "✅ TARGET HIT", sl: "🛑 STOPPED OUT", liq: "💀 LIQUIDATED", closed: "⏹ CLOSED" } as Record<string, string>)[o.outcome.status] ?? o.outcome.status.toUpperCase();
+  // On a tracked call the poster never asked for the bot, so the @ goes to whoever tracked it.
+  const who = p.tk ? `@${p.tk} ${p.by}'s` : `@${p.by}`;
+  const head = `${word}: ${who} ${p.s === 1 ? "long" : "short"} ${p.c} ${p.l}x closed at ${fmt(o.outcome.exitPrice ?? 0)} (${o.pnlPct! >= 0 ? "+" : ""}${o.pnlPct!.toFixed(1)}%)`;
+  const png = await fetchCard(BASE, it.id, log);
+  await post(fit([head], o.autopsyLine ? [o.autopsyLine] : [], `${BASE}/p/${it.id}`), it.tweetId, png && { name: it.id, png });
+  posted.add(it.id);
+  // In a dry run nothing was posted, so leave it un-notified for the real bot to announce.
+  if (!DRY) await markNotified(it.id);
+  log(`closed ${it.id}: ${word}`);
+}
+
+async function markNotified(id: string) {
+  await fetch(`${BASE}/api/positions/${id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+    body: JSON.stringify({ notified: true }),
+  }).catch(() => {});
 }
 
 async function post(text: string, inReplyTo: string, card?: { name: string; png: Buffer } | null): Promise<string | null> {

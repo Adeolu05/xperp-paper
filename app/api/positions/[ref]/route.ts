@@ -6,6 +6,8 @@ import { computeOutcome, shouldPersistScan } from "@/lib/outcome";
 import { liqPrice } from "@/lib/position";
 import { getPosition, updatePosition } from "@/lib/store";
 import { isBotRequest } from "@/lib/auth";
+import { getAutopsy } from "@/lib/autopsies";
+import { autopsyLine } from "@/lib/autopsy";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +30,9 @@ export async function GET(_: Request, { params }: { params: Promise<{ ref: strin
     await updatePosition(r.stored).catch(() => {});
   }
 
+  const end = outcome.status !== "open" ? { status: outcome.status, exitPrice: outcome.exitPrice as number, exitTime: outcome.exitTime as number, pnlPct: pnlPct as number } : null;
+  const autopsy = end ? await getAutopsy(r.stored?.id ?? null, r.position, end) : null;
+
   return NextResponse.json({
     id: r.stored?.id ?? null,
     verified: r.verified,
@@ -36,6 +41,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ ref: strin
     price,
     pnlPct,
     outcome,
+    autopsy,
+    autopsyLine: autopsy && end ? autopsyLine(r.position, autopsy, end) : null,
     tweetId: r.stored?.tweetId ?? null,
     replyId: r.stored?.replyId ?? null,
     notified: r.stored?.closed?.notified ?? false,

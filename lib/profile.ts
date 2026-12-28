@@ -1,6 +1,7 @@
 // Caller profile: every call by a handle, with outcomes settled and stats computed.
 import "server-only";
 import { getMany, listIds, updatePosition, type Stored } from "./store";
+import { getAutopsy } from "./autopsies";
 import { computeOutcome, shouldPersistScan } from "./outcome";
 import { pnlPct } from "./position";
 
@@ -25,6 +26,7 @@ export async function loadCalls(handle: string, limit = 200): Promise<CallRow[]>
         if (outcome.status !== "open") {
           s.closed = { status: outcome.status, exitPrice: outcome.exitPrice as number, exitTime: outcome.exitTime as number, pnlPct: pnlPct(s.position, outcome.exitPrice as number, outcome.exitTime as number) };
           await updatePosition(s).catch(() => {});
+          await getAutopsy(s.id, s.position, s.closed); // now, while the 1-minute prices are still there
         } else {
           if (shouldPersistScan(s.scanned, scanned, s.position.ts)) { s.scanned = scanned; await updatePosition(s).catch(() => {}); }
           (s as Stored & { _live?: number | null; _mark?: number | null })._live = live;

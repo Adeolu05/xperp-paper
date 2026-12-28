@@ -801,3 +801,20 @@ body:has(.themed[data-theme="paper"]) { background: #efe7d6; background-image: n
 .rt-wline .num { font-variant-numeric: tabular-nums; }
 .realbox .rt-row { gap: 8px; }
 .realbox .note .wm-addr { display: block; margin-top: 8px; }
+
+/* ── Call autopsy ── */
+.autopsy { margin-top: 16px; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.autopsy h2 { margin: 0; font-size: 13px; font-weight: 600; font-family: var(--font-display); letter-spacing: 0; color: var(--muted); }
+.autopsy-line { margin: 0; font-size: 16px; font-weight: 600; text-wrap: pretty; }
+.autopsy-range { position: relative; height: 8px; margin: 6px 0; }
+.ar-loss, .ar-gain { position: absolute; top: 0; bottom: 0; left: 0; opacity: .75; }
+.ar-loss { background: var(--down); }
+.ar-gain { background: var(--up); }
+.ar-end { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; background: var(--fg); outline: 2px solid var(--surface); }
+.themed[data-theme="paper"] .ar-end { outline-color: var(--bg); }
+.autopsy-stats { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+.autopsy-stats div { min-width: 0; }
+.autopsy-stats dt { font-size: 12px; color: var(--muted); }
+.autopsy-stats dd { margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.autopsy-stats dt + dd { font-size: 20px; font-weight: 700; }
+.autopsy-note { margin: 0; font-size: 12px; }
