@@ -11,10 +11,18 @@ export interface TailProps { callId: string; coin: string; side: 1 | -1; leverag
 
 const PERPS_AMOUNTS = [10, 25, 50, 100]; // Jupiter Perps' smallest margin is $10
 const YOLO_AMOUNTS = [5, 10, 25, 100]; // Jupiter YOLO's is $5
+const MAX_LINK = 1000; // same cap as bot/tail.ts: a shared link can't fill in a big number
+
+/** The amount from a "tail $25" link (?amt=25), when it's one that can be used. It only fills the box in. */
+function amountFromLink(min: number): string | null {
+  const raw = new URLSearchParams(window.location.search).get("amt") ?? "";
+  if (!/^\d{1,4}(\.\d{1,2})?$/.test(raw)) return null;
+  return Number(raw) >= min && Number(raw) <= MAX_LINK ? raw : null;
+}
 
 export default function TailRealInner(p: TailProps) {
   const yolo = isYolo({ l: p.leverage });
-  const [amount, setAmount] = useState(yolo ? "5" : "10");
+  const [amount, setAmount] = useState(() => amountFromLink(yolo ? 5 : 10) ?? (yolo ? "5" : "10"));
   const [handle, setHandle] = useState("");
   const [card, setCard] = useState<string | null>(null);
   const { prices } = useLivePrices([p.coin]);

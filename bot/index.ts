@@ -5,7 +5,7 @@
 //     what it read to /api/positions (src: "x"); otherwise POST the text and the web app's rules read it.
 //  3. Reply with the card link + what we understood (+ warnings), or the parse error.
 //     "tail" as a reply under a call answers with the card's tail link: tailing is real money, from the
-//     tailer's own wallet on the card page, so the bot opens nothing for it.
+//     tailer's own wallet on the card page, so the bot opens nothing for it. "tail $25" fills the amount in.
 //     "close" settles the replier's latest open call at market.
 //     "track" as a reply under anyone's trade post scores that post as a call: it opens at the Pyth price
 //     in the minute it was posted, and settles like any other call (the result reply lands under "track").
@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchCard, replyParams, saveDryCard, uploadCard } from "./card.ts";
+import { readTail, tailLink } from "./tail.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.join(here, ".env"));
@@ -111,12 +112,12 @@ async function pollMentions() {
     if (state.handled.includes(t.id) || t.author_id === state.botId) continue;
     const handle = users.get(t.author_id!) ?? "someone";
     // Someone sharing a card link while mentioning us isn't a new call.
-    const tailM = t.text.replace(/@\w+/g, " ").trim().match(/^tail\s*[.!]?$/i);
+    const tail = readTail(t.text);
     const trackM = t.text.replace(/@\w+/g, " ").trim().match(/^track\s*(?:this|it|that)?\s*[.!]?$/i);
     const parent = t.referenced_tweets?.find((r) => r.type === "replied_to" || r.type === "quoted")?.id;
     if (t.text.includes(new URL(BASE).host)) { log(`skip share from @${handle}`); }
     else if (trackM && parent) await handleTrack(t.id, handle, parent).catch((e) => log("track error", t.id, e?.message ?? e));
-    else if (tailM && parent) await handleTail(t.id, handle, parent).catch((e) => log("tail error", t.id, e?.message ?? e));
+    else if (tail && parent) await handleTail(t.id, handle, parent, tail.usd).catch((e) => log("tail error", t.id, e?.message ?? e));
     else if (/\bclose\b/i.test(t.text) && !/\b(long|short|buy|sell)\b/i.test(t.text)) await handleClose(t.id, handle).catch((e) => log("close error", t.id, e?.message ?? e));
     else await handleCall(t.id, handle, t.text, made.get(t.author_id!)).catch((e) => log("handle error", t.id, e?.message ?? e));
     state.handled.push(t.id);
@@ -212,7 +213,7 @@ async function handleCall(tweetId: string | null, handle: string, text: string, 
 // Reply "tail" under a call, or under the bot's reply to it, to get the link that tails it with real money:
 // the same setup on Jupiter, from your own wallet, where you pick the amount. Jupiter has SOL, ETH and BTC,
 // from 2x to 250x on Perps and 500x up on YOLO.
-async function handleTail(tweetId: string, handle: string, parentId: string) {
+async function handleTail(tweetId: string, handle: string, parentId: string, usd: number | null) {
   const feed = (await (await fetch(`${BASE}/api/feed?tweet=${parentId}`)).json()) as { items: { id: string; position: { c: string; s: 1 | -1; l: number; by?: string }; closed: unknown | null }[] };
   const it = feed.items?.[0];
   if (!it) { await post(`@${handle} I can't find a call in this thread. Reply "tail" directly under a call (or under my reply to it).`, tweetId); return; }
@@ -221,7 +222,8 @@ async function handleTail(tweetId: string, handle: string, parentId: string) {
   const onJup = ["SOL", "ETH", "BTC"].includes(p.c) && p.l >= 2 && (p.l <= 250 || p.l >= 500);
   if (!onJup) { await post(`@${handle} real tails run on Jupiter: SOL, ETH and BTC, 2x to 250x or 500x and up. This ${p.c} ${p.l}x call can't be tailed there.`, tweetId); return; }
   const who = p.by ? `@${p.by}'s` : "this";
-  await post(`@${handle} tail ${who} ${p.s === 1 ? "LONG" : "SHORT"} ${p.c} ${p.l}x with real money on Jupiter, from your own wallet. Same setup, you pick the amount:\n${BASE}/p/${it.id}#tail`, tweetId);
+  const { line, url } = tailLink(BASE, it.id, p.l, usd);
+  await post(`@${handle} tail ${who} ${p.s === 1 ? "LONG" : "SHORT"} ${p.c} ${p.l}x with real money on Jupiter, from your own wallet. ${line}\n${url}`, tweetId);
   log(`tail link for @${handle} of ${it.id}`);
 }
 
