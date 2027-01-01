@@ -34,7 +34,7 @@ export async function GET() {
   const now = Date.now();
   const ages = TRADABLE.map((f) => ({ coin: f.coin, age: o.prices.has(f.coin) ? now - o.prices.get(f.coin)!.pub : null }));
   const stale = ages.filter((a) => a.age == null || a.age > 60_000).map((a) => a.coin);
-  const oracleState = { rpc: new URL(RPC).host, live: o.live(), lastMessageMs: o.lastMsg ? now - o.lastMsg : null, feeds: TRADABLE.length, fresh: TRADABLE.length - stale.length, stale };
+  const oracleState = { rpc: new URL(RPC).host, live: o.live(), via: o.via(), socket: o.connected ? "connected" : "down", lastMessageMs: o.lastMsg ? now - o.lastMsg : null, lastPriceMs: Math.max(o.lastTick, o.lastPoll) ? now - Math.max(o.lastTick, o.lastPoll) : null, feeds: TRADABLE.length, fresh: TRADABLE.length - stale.length, stale };
   const http = await step(async () => (await fetchLatest(TRADABLE.slice(0, 4))).size);
   const mids = await step(() => getMids(["BTC", "ETH", "SOL", "PEPE"]));
   const candles = await step(async () => (await getCandles("BTC", now - 10 * 60_000, now, "1m")).length);

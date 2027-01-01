@@ -1,12 +1,15 @@
 // MagicBlock price decoding and the candles we record from it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACCOUNT_SIZE, decodeAccount, feedFor, scaled, TRADABLE } from "../lib/magicblock.ts";
+import { FEED_TAG, MIN_ACCOUNT_SIZE, decodeAccount, feedFor, scaled, TRADABLE } from "../lib/magicblock.ts";
 import { BarBook, bucket, MERGE_LUA, mergeBar, packBar, unpackBar, type Bar } from "../lib/bars.ts";
 
-const account = (raw: bigint, pubSec: number) => {
-  const b = Buffer.alloc(ACCOUNT_SIZE);
+const account = (raw: bigint, pubSec: number, places = 99, size = MIN_ACCOUNT_SIZE) => {
+  const b = Buffer.alloc(size);
+  FEED_TAG.copy(b);
+  b[40] = 1;
   b.writeBigInt64LE(raw, 73);
+  b.writeInt32LE(places, 89); // 99 can't be decimal places, so the list's exponent is used
   b.writeBigInt64LE(BigInt(pubSec), 93);
   return b;
 };
@@ -16,6 +19,31 @@ test("decodeAccount reads price and publish time without float noise", () => {
   assert.equal(decodeAccount(account(319_500n, 1), -11)?.price, 0.000003195); // BONK-sized
   assert.equal(decodeAccount(account(0n, 1), -8), null);
   assert.equal(decodeAccount(Buffer.alloc(100), -8), null);
+});
+
+// Real accounts read from us.magicblock.app on 1 Jan 2027, after MagicBlock resized them to 144 bytes.
+const SOL_144 = "6qEOJKzvD+gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHGrT6EHZwPJIrf+Qz3dvg5/Vnxy9j/vI+UAog+oW6EIFl5TmEBAAAAAAAAAAAAAAAIAAAA0So4awAAAADRKjhrAAAAAAAAAAAAAAAAAAAAAAAAAABCh8FQAAAAAP5AZ9OiAQAAAAAA";
+const PEPE_144 = "6qEOJKzvD+gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE6PwYKkCFUrA8/RnoslC19B7wLN5x/smROkEKKkr2+U+6JAAAAAAAAAAAAAAAAAAAKAAAA0So4awAAAADRKjhrAAAAAAAAAAAAAAAAAAAAAAAAAABCh8FQAAAAAP5AZ9OiAQAAAAAA";
+
+test("decodeAccount reads the 144-byte accounts MagicBlock serves now", () => {
+  const sol = decodeAccount(Buffer.from(SOL_144, "base64"), -8)!;
+  assert.equal(Buffer.from(SOL_144, "base64").length, 144);
+  assert.equal(sol.price, 59.27500121);
+  assert.equal(sol.pub, 1798843089150); // the millisecond time at byte 133, not the whole second at 93
+  assert.equal(decodeAccount(Buffer.from(PEPE_144, "base64"), -10)!.price, 0.000003531);
+  // The account's own decimal places win over a wrong list entry.
+  assert.equal(decodeAccount(Buffer.from(PEPE_144, "base64"), -8)!.price, 0.000003531);
+});
+
+test("decodeAccount: old 134-byte accounts still read, and other accounts don't", () => {
+  const old = decodeAccount(Buffer.from(SOL_144, "base64").subarray(0, 134), -8)!;
+  assert.equal(old.price, 59.27500121);
+  assert.equal(old.pub, 1798843089000);
+  const wrongTag = Buffer.from(SOL_144, "base64"); wrongTag[0] ^= 1;
+  assert.equal(decodeAccount(wrongTag, -8), null);
+  const partly = Buffer.from(SOL_144, "base64"); partly[40] = 0;
+  assert.equal(decodeAccount(partly, -8), null);
+  assert.equal(decodeAccount(account(5n, 1, 8, 144), -8)!.pub, 1000); // resized but no millisecond time written yet
 });
 
 test("feedFor maps old 1000x names and skips stablecoins", () => {
